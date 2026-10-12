@@ -7,7 +7,7 @@ Drop in a PDF, JPG or PNG and you get:
 
 - **Preview** of the artwork as supplied, with trim and bleed guides. A two-page file shows front and back side by side.
 - **Trimmed** view: the artwork cut down to its finish size.
-- **Booklet** view: trimmed pages as reader's spreads, with any pages a booklet is short of shown as blanks.
+- **Booklet** view: trimmed pages as reader's spreads, with any pages a booklet is short of shown as blanks. The cover can be shown as a spread (back and front together).
 - **Checks**: finish size (and where it came from), whether there's enough bleed, and whether the page count
   works for saddle stitch (a multiple of 4).
 - **Fix**: a button on the Bleed check that adds bleed and trim marks, and saves `name_bleed.pdf`.
