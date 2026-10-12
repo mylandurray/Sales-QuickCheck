@@ -136,7 +136,7 @@
   .bar .group button { padding: 5px 11px; min-width: 34px; }
   #pageLabel { min-width: 130px; text-align: center; font-weight: 600; }
   #zoomLabel { min-width: 46px; text-align: center; color: var(--muted); font-size: 13px; }
-  #guideBox { font-size: 13px; color: var(--muted); gap: 4px; }
+  #guideBox, #coverBox { font-size: 13px; color: var(--muted); gap: 4px; }
   .key { display: inline-block; width: 16px; border-top: 2px solid; vertical-align: middle; margin: 0 4px 0 10px; }
   .key.trim { border-color: var(--trim); }
   .key.bleed { border-color: var(--bleedline); border-top-style: dashed; }
@@ -268,6 +268,7 @@
     </div>
     <div id="stage"></div>
     <div class="bar bottom">
+      <label class="group" id="coverBox" title="Back and front cover side by side, as the cover is printed"><input type="checkbox" id="coverSpread"> Cover as a spread</label>
       <label class="group" id="guideBox"><input type="checkbox" id="guides" checked> Guide lines
         <span><i class="key trim"></i>cut line<i class="key bleed"></i>bleed</span></label>
       <div class="group">
@@ -304,7 +305,8 @@
   <ul>
     <li><strong>Original</strong>: the file as it was sent.</li>
     <li><strong>Trimmed</strong>: what the customer gets after cutting.</li>
-    <li><strong>Booklet</strong>: pages side by side as the reader sees them. Red striped pages are ones the booklet is missing.</li>
+    <li><strong>Booklet</strong>: pages side by side as the reader sees them. Red striped pages are ones the booklet is missing.
+        Tick <em>Cover as a spread</em> under the preview to see the back and front cover together, as the cover is printed.</li>
     <li>A two-page file shows front and back side by side.</li>
   </ul>
   <p>The preview never shows added bleed or trim marks: those are only in the PDF that <em>Fix</em> saves.</p>
@@ -330,7 +332,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build 3a2c630, 2026-10-12</p>
+    <p>Build d6b4385, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -1804,9 +1806,10 @@
     if (view !== 'booklet') return Array.from({ length: n }, (_, i) => [i]);
     const total = Math.ceil(n / 4) * 4;
     const slot = (i) => (i < n ? i : null);
-    const out = [[0]];
+    const cover = $('coverSpread').checked; // back and front cover together, as the cover is printed
+    const out = [cover ? [slot(total - 1), 0] : [0]];
     for (let i = 1; i < total - 1; i += 2) out.push([slot(i), slot(i + 1)]);
-    out.push([slot(total - 1)]);
+    if (!cover) out.push([slot(total - 1)]);
     return out;
   }
   // One page of the selected file, in pt with the origin top left: its size, where the trim is, and a painter.
@@ -1859,6 +1862,8 @@
     $('pageLabel').textContent = $('zoomLabel').textContent = '';
     $('prev').disabled = $('next').disabled = true;
     $('guideBox').style.visibility = view === 'supplied' ? '' : 'hidden';
+    $('guideBox').style.display = view === 'booklet' ? 'none' : '';
+    $('coverBox').style.display = view === 'booklet' ? '' : 'none';
     $('viewHint').textContent = !e ? '' : { supplied: 'The file as it was sent.', trimmed: 'What the customer gets after cutting.',
       booklet: 'Pages side by side, as the reader sees them.' }[view];
     if (!e) {
@@ -1877,8 +1882,8 @@
       const nums = slots.filter((i) => i != null).map((i) => i + 1);
       const book = view === 'booklet' && slots.length === 2;
       $('pageLabel').textContent = total === 2 ? 'Front and back' : all.length < 2 ? ''
-        : view === 'booklet' && frame === 0 ? 'Front cover'
-        : view === 'booklet' && frame === all.length - 1 ? (nums.length ? `Back cover (page ${nums[0]})` : 'Back cover')
+        : view === 'booklet' && frame === 0 ? (slots.length === 2 ? 'Back and front cover' : 'Front cover')
+        : view === 'booklet' && slots.length === 1 ? (nums.length ? `Back cover (page ${nums[0]})` : 'Back cover')
         : nums.length ? `Page${nums.length > 1 ? 's' : ''} ${nums.join('–')} of ${total}` : 'Blank pages';
       $('prev').disabled = frame === 0; $('next').disabled = frame === all.length - 1;
 
@@ -2003,6 +2008,7 @@
   };
 
   $('views').addEventListener('change', (e) => { setView(e.target.value); zoom = null; draw(); });
+  $('coverSpread').onchange = () => { frame = 0; zoom = null; draw(); };
   $('guides').onchange = () => stage.classList.toggle('noguides', !$('guides').checked);
   const turn = (d) => { frame += d; draw(); };
   const zoomBy = (f) => {
