@@ -364,7 +364,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build 6a4c408, 2026-10-12</p>
+    <p>Build 99cdcb9, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -2026,7 +2026,9 @@
       if (clash.length && !confirm(`Job ${job} already has:\n\n${clash.join('\n')}\n\nReplace ${clash.length > 1 ? 'them' : 'it'}?`)) return saveMsg('Nothing was saved.');
       for (const f of list) {
         saveMsg(`Saving ${jobName(f)}…`);
-        await answer(await api(`${base}/files/${encodeURIComponent(jobName(f))}?replace=1`, { method: 'PUT', body: f.fixed ? f.out : f.file }));
+        // Only a file the user agreed to replace may overwrite: one that turned up since is refused by the server.
+        const replace = clash.includes(jobName(f)) ? '?replace=1' : '';
+        await answer(await api(`${base}/files/${encodeURIComponent(jobName(f))}${replace}`, { method: 'PUT', body: f.fixed ? f.out : f.file }));
         f.savedTo = job;
       }
       saveDlg.close();
