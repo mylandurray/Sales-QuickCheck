@@ -333,13 +333,13 @@
   </ul>
   <h3>The preview</h3>
   <ul>
-    <li><strong>Original</strong>: the file as it was sent.</li>
+    <li><strong>Original</strong>: the file as it was sent. After <em>Fix</em> it becomes <strong>Fixed</strong> and shows the file
+        as it will be saved, with the added bleed and trim marks. <em>Undo</em> takes them off again.</li>
     <li><strong>Trimmed</strong>: what the customer gets after cutting.</li>
     <li><strong>Booklet</strong>: pages side by side as the reader sees them. Red striped pages are ones the booklet is missing.
         Tick <em>Cover as a spread</em> under the preview to see the back and front cover together, as the cover is printed.</li>
     <li>A two-page file shows front and back side by side.</li>
   </ul>
-  <p>The preview never shows added bleed or trim marks: those are only in the PDF that <em>Fix</em> saves.</p>
   <p><strong>Guide lines</strong> are only on screen, never in the file:
      <span style="color:var(--trim)">pink</span> is the cut line,
      <span style="color:var(--bleedline)">blue dashed</span> is where the artwork should reach.</p>
@@ -539,9 +539,22 @@
     }
   }
 
+  // Once Fix is pressed the preview draws the PDF that will be saved, so the added bleed and marks can be seen.
+  async function loadFixed(entry) {
+    if (!entry.fixed || !ready(entry) || entry.outRun === entry.urlRun) return;
+    const run = entry.urlRun;
+    let doc;
+    try { doc = await openPdf(new Uint8Array(await entry.out.arrayBuffer())); } catch (err) { console.error(err); return; }
+    if (run !== entry.urlRun || !files.includes(entry)) return doc.loadingTask.destroy();
+    if (entry.outDoc) entry.outDoc.loadingTask.destroy();
+    entry.outDoc = doc; entry.outRun = run;
+    if (selected === entry) draw();
+  }
+  const fixedDoc = (e) => (e.fixed && ready(e) && e.outRun === e.urlRun ? e.outDoc : null);
+
   // Runs the bleed engine: it works out the trim (which the checks and views need) and makes the PDF that Fix saves.
   async function process(entry) {
-    const done = () => { entry.busy = false; showFlag(entry); if (selected === entry) refresh(); };
+    const done = () => { entry.busy = false; showFlag(entry); if (selected === entry) refresh(); loadFixed(entry); };
     if (!entry.kind) { entry.error = new Error('Only PDF, JPG and PNG files can be checked.'); return done(); }
     const run = ++entry.run; // a newer run makes this one stale
     entry.busy = true;
@@ -589,6 +602,7 @@
     entry.el.remove();
     entry.run++;
     if (entry.doc) entry.doc.loadingTask.destroy();
+    if (entry.outDoc) entry.outDoc.loadingTask.destroy();
     if (entry.bitmap) entry.bitmap.close();
     if (selected === entry) select(files[0] || null);
   }
@@ -703,7 +717,7 @@
         b.onclick = () => { $('trimPanel').hidden = !$('trimPanel').hidden; };
         li.appendChild(b);
       } else if (c.fix) {
-        b.className = c.fix === 'Fix' ? 'primary fix' : 'link';
+        b.className = c.fix === 'Fix' ? 'primary fix' : c.fix === 'Undo' ? 'fix' : 'link';
         b.textContent = c.fix;
         b.title = c.fix === 'Undo' ? 'Save this file as it was sent' : 'Adds bleed and trim marks when the job is saved';
         b.disabled = !ready(e) && !e.fixed;
@@ -766,13 +780,19 @@
   }
   // One page of the selected file, in pt with the origin top left: its size, where the trim is, and a painter.
   async function geom(e, i) {
-    const doc = e.doc;
+    // The Original view shows the fixed PDF once Fix is pressed; the other views cut to the trim, where it's the same.
+    const fixed = view === 'supplied' ? fixedDoc(e) : null;
+    const doc = fixed || e.doc;
     const info = e.pages && e.pages[Math.min(i, e.pages.length - 1)];
     if (doc) {
       const page = await doc.getPage(i + 1);
       const vp = page.getViewport({ scale: 1 });
       let trim = { x: 0, y: 0, w: vp.width, h: vp.height };
-      if (info && info.srcTrim) {
+      if (fixed) {
+        // The fixed page is the trim, upright, with the same margin (bleed and marks) on every side.
+        const w = info.wMm * MM, h = info.hMm * MM;
+        trim = { x: (vp.width - w) / 2, y: (vp.height - h) / 2, w, h };
+      } else if (info && info.srcTrim) {
         const t = info.srcTrim;
         const [a, b] = vp.convertToViewportPoint(t[0], t[1]), [c, d] = vp.convertToViewportPoint(t[2], t[3]);
         trim = { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) };
@@ -816,7 +836,9 @@
     $('guideBox').style.visibility = view === 'supplied' ? '' : 'hidden';
     $('guideBox').style.display = view === 'booklet' ? 'none' : '';
     $('coverBox').style.display = view === 'booklet' ? '' : 'none';
-    $('viewHint').textContent = !e ? '' : { supplied: 'The file as it was sent.', trimmed: 'What the customer gets after cutting.',
+    const fixedView = !!(e && fixedDoc(e));
+    document.querySelector('input[name=view][value=supplied] + span').textContent = fixedView ? 'Fixed' : 'Original';
+    $('viewHint').textContent = !e ? '' : { supplied: fixedView ? 'The file as it will be saved, with bleed and trim marks.' : 'The file as it was sent.', trimmed: 'What the customer gets after cutting.',
       booklet: 'Pages side by side, as the reader sees them.' }[view];
     if (!e) {
       const m = message('<strong>Drop artwork here</strong>or click to choose a PDF, JPG or PNG' +
@@ -974,6 +996,7 @@
     selected.fixed = !selected.fixed;
     selected.savedTo = null;
     refresh();
+    loadFixed(selected);
   }
   $('saveBtn').onclick = openSave;
   $('saveGo').onclick = saveJobs;
