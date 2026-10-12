@@ -4,6 +4,7 @@
   "description": "Quick artwork check for sales: preview, trimmed and booklet views, page count check, add bleed and trim marks",
   "scripts": {
     "build": "node build.mjs",
+    "serve": "node server.mjs",
     "test": "node --test \"test/*.test.js\"",
     "check-samples": "node test/render-compare.mjs"
   },

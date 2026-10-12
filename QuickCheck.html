@@ -306,7 +306,6 @@
   <h2>Save jobs to Print Server</h2>
   <label class="row"><span>Job number</span><input type="text" id="jobNo" autocomplete="off" spellcheck="false"></label>
   <ul id="saveList"></ul>
-  <p class="hint">Print server folder: <b id="serverName"></b> <button class="link" id="serverPick"></button></p>
   <p id="saveMsg"></p>
   <p><button id="saveGo" class="primary">Save</button> <button id="saveCancel">Cancel</button></p>
 </dialog>
@@ -322,8 +321,8 @@
         folder for that job on the print server; the folder is made if it isn't there. Fixed files are saved with bleed and trim marks,
         the rest as they were sent.</li>
   </ol>
-  <p>The first time, QuickCheck asks you to pick the print server's jobs folder and remembers it on this PC.
-     <em>Change</em> in the save window picks a different one. Chrome and Edge may ask again for permission to save there.</p>
+  <p>Saving only works when QuickCheck is opened from its address on the office network, not from a copy of the file.
+     If a file of the same name is already in the job folder, it asks before replacing it.</p>
   <h3>The checks</h3>
   <ul>
     <li><strong>Size</strong>: the finished size after cutting, also shown at the top of the page. If it's wrong, click <em>Change</em> and pick the right one.</li>
@@ -360,12 +359,12 @@
           (or a stretched edge sliver). Anything else outside the trim, such as old marks, is replaced.</li>
       <li>Marks are registration colour, outside the bleed. <em>Hide on-screen seams</em> covers the outer 0.26 mm of
           the trim to hide viewer hairlines.</li>
-      <li>Saving uses the browser's folder access (Chrome and Edge only). Files go straight from this PC to the folder;
-          nothing is sent anywhere else. If the job folder already holds a file of the same name, it asks before replacing it.</li>
+      <li>Saving uploads the files to the QuickCheck service (<code>server.mjs</code>), which writes them into the jobs
+          folder on the print share. Checking and fixing happen in the browser; nothing is sent until Save is pressed.</li>
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build b969bf7, 2026-10-12</p>
+    <p>Build 292c9e2-dirty, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -1978,38 +1977,17 @@
   }
 
   // ---- save to the print server ----
-  // The jobs folder on the print server is picked once and remembered on this PC. Needs the browser's
-  // folder access (File System Access API: Chrome and Edge).
+  // Files are uploaded to the QuickCheck service (server.mjs), which writes them into the jobs folder on the
+  // print share. A page can't write to a folder itself in every browser.
   const saveDlg = $('saveDlg');
-  let server = null; // FileSystemDirectoryHandle of the jobs folder
-  function kv(mode, fn) {
-    return new Promise((res, rej) => {
-      const open = indexedDB.open('quickcheck', 1);
-      open.onupgradeneeded = () => open.result.createObjectStore('kv');
-      open.onerror = () => rej(open.error);
-      open.onsuccess = () => {
-        const r = fn(open.result.transaction('kv', mode).objectStore('kv'));
-        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-      };
-    });
-  }
-  kv('readonly', (s) => s.get('server')).then((h) => { server = h || null; }, () => {});
-  async function pickServer() {
-    server = await showDirectoryPicker({ id: 'printserver', mode: 'readwrite' });
-    kv('readwrite', (s) => s.put(server, 'server')).catch(() => {}); // not remembered: it just asks again next time
-    showServer();
-  }
-  function showServer() {
-    $('serverName').textContent = server ? server.name : 'not chosen yet';
-    $('serverPick').textContent = server ? 'Change' : 'Choose';
-  }
+  const api = (p, init) => fetch('api/' + p, init);
   const saveMsg = (t, cls) => { $('saveMsg').textContent = t; $('saveMsg').className = cls || ''; };
 
   // Every file that can go to the server: with bleed and trim marks once Fix is pressed, else as it was sent.
   const jobFiles = () => files.filter((f) => f.kind && !f.loadError);
   const jobName = (f) => (f.fixed ? outName(f.file.name) : f.file.name);
 
-  function openSave() {
+  async function openSave() {
     $('saveList').replaceChildren(...jobFiles().map((f) => {
       const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
       a.textContent = a.title = jobName(f);
@@ -2017,44 +1995,46 @@
       li.append(a, b);
       return li;
     }));
-    showServer();
-    const can = !!window.showDirectoryPicker;
-    saveMsg(can ? '' : 'Saving to the print server needs Chrome or Edge.', can ? '' : 'bad');
-    $('saveGo').disabled = $('serverPick').disabled = !can;
+    saveMsg('');
+    $('saveGo').disabled = true;
     saveDlg.showModal();
     $('jobNo').select();
+    // Opened as a file, or the service is down: there is nowhere to save to.
+    const up = await api('ping').then((r) => r.ok, () => false);
+    $('saveGo').disabled = !up;
+    if (!up) saveMsg('Can\'t reach the print server. Open QuickCheck from its address on the office network, not from a copy of the file.', 'bad');
   }
 
   async function saveJobs() {
     const job = $('jobNo').value.trim(), list = jobFiles();
-    // The job number becomes a folder name.
-    if (!job || /[\\/:*?"<>|]/.test(job) || /^\.+$/.test(job) || job.endsWith('.')) return saveMsg('Enter the job number.', 'bad');
+    // The job number becomes a folder name. Mirrors okName() in server.mjs.
+    if (!job || /[\\/:*?"<>|]/.test(job) || job.startsWith('.') || job.endsWith('.')) return saveMsg('Enter the job number.', 'bad');
     if (list.some((f) => f.fixed && !ready(f))) return saveMsg('Still working on a file. Try again in a moment.', 'bad');
+    const names = list.map((f) => jobName(f).toLowerCase());
+    if (new Set(names).size < names.length) return saveMsg('Two files have the same name. Remove one first.', 'bad');
     $('saveGo').disabled = true;
     try {
-      if (!server) await pickServer();
-      if (await server.requestPermission({ mode: 'readwrite' }) !== 'granted') return saveMsg('QuickCheck needs permission to save in that folder.', 'bad');
-      const missing = (err) => { if (err.name !== 'NotFoundError') throw err; };
-      let dir = await server.getDirectoryHandle(job).catch(missing);
-      const made = !dir;
-      if (made) dir = await server.getDirectoryHandle(job, { create: true });
-      const clash = [];
-      if (!made) for (const f of list) if (await dir.getFileHandle(jobName(f)).catch(missing)) clash.push(jobName(f));
+      const answer = async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body.error || `the server answered ${r.status}`);
+        return body;
+      };
+      const base = 'jobs/' + encodeURIComponent(job);
+      const there = await answer(await api(base));
+      const have = new Set(there.files.map((n) => n.toLowerCase()));
+      const clash = list.map(jobName).filter((n) => have.has(n.toLowerCase()));
       if (clash.length && !confirm(`Job ${job} already has:\n\n${clash.join('\n')}\n\nReplace ${clash.length > 1 ? 'them' : 'it'}?`)) return saveMsg('Nothing was saved.');
       for (const f of list) {
         saveMsg(`Saving ${jobName(f)}…`);
-        const w = await (await dir.getFileHandle(jobName(f), { create: true })).createWritable();
-        await w.write(f.fixed ? f.out : f.file);
-        await w.close();
+        await answer(await api(`${base}/files/${encodeURIComponent(jobName(f))}?replace=1`, { method: 'PUT', body: f.fixed ? f.out : f.file }));
         f.savedTo = job;
       }
       saveDlg.close();
       $('saveHint').className = 'hint saved';
-      $('saveHint').textContent = `✓ Saved ${list.length} file${list.length > 1 ? 's' : ''} to ${server.name} › ${job}` + (made ? ' (new folder)' : '');
+      $('saveHint').textContent = `✓ Saved ${list.length} file${list.length > 1 ? 's' : ''} to job ${job}` + (there.exists ? '' : ' (new folder)');
     } catch (err) {
-      if (err.name === 'AbortError') return saveMsg(''); // the folder picker was cancelled
       console.error(err);
-      saveMsg('Couldn\'t save: ' + (err.message || err), 'bad');
+      saveMsg('Couldn\'t save: ' + (err instanceof TypeError ? 'the print server didn\'t answer.' : err.message || err), 'bad');
     } finally {
       $('saveGo').disabled = false;
       refresh();
@@ -2078,7 +2058,6 @@
   $('saveBtn').onclick = openSave;
   $('saveGo').onclick = saveJobs;
   $('saveCancel').onclick = () => saveDlg.close();
-  $('serverPick').onclick = () => pickServer().catch((err) => { if (err.name !== 'AbortError') saveMsg('Couldn\'t open that folder: ' + (err.message || err), 'bad'); });
   $('jobNo').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('saveGo').disabled) saveJobs(); });
 
   // Edits re-run after a short pause. A finish-size edit re-runs only the selected file;
