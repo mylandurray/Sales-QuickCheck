@@ -616,7 +616,9 @@
    *         keepBleed (true = use the PDF's own bleed when its TrimBox has enough on all sides),
    *         trimWMm, trimHMm (both > 0 = manual trim size, centred) }
    * kind: 'pdf' | 'png' | 'jpg'
-   * Returns { bytes, pages: [{wMm, hMm, srcTrim (PDF only: [x0,y0,x1,y1] in source page space)}], warnings: [string] }
+   * Returns { bytes, pages: [{wMm, hMm, srcTrim (PDF only: [x0,y0,x1,y1] in source page space),
+   *           trimFrom: 'trimbox'|'marks'|'set'|'page', beyondMm (artwork area beyond the trim on its tightest side),
+   *           srcSizeMm (images only: [w, h] as placed)}], warnings: [string] }
    */
   async function addBleed(PDFLib, srcBytes, kind, opts) {
     validateOpts(opts, kind);
@@ -771,6 +773,11 @@
           }
         }
         const tw = box.x1 - box.x0, th = box.y1 - box.y0;
+        // The file's own bleed: the BleedBox (else CropBox, else MediaBox), within the page.
+        const bl = rect(p.getBleedBox());
+        const av = { x0: Math.max(bl.x0, crop.x0, media.x0), y0: Math.max(bl.y0, crop.y0, media.y0),
+          x1: Math.min(bl.x1, crop.x1, media.x1), y1: Math.min(bl.y1, crop.y1, media.y1) };
+        const own = [box.x0 - av.x0, box.y0 - av.y0, av.x1 - box.x1, av.y1 - box.y1];
         if (custom || found) {
           // Nothing to add.
         } else if (!hasTrim) {
@@ -784,11 +791,6 @@
             (guess ? ` It looks like ${guess} already, so check it and set` : ' If that\'s wrong, set') + ' it under Trim size > Set size.');
         } else {
           const extra = Math.min(box.x0 - media.x0, box.y0 - media.y0, media.x1 - box.x1, media.y1 - box.y1);
-          // The file's own bleed: the BleedBox (else CropBox, else MediaBox), within the page.
-          const bl = rect(p.getBleedBox());
-          const av = { x0: Math.max(bl.x0, crop.x0, media.x0), y0: Math.max(bl.y0, crop.y0, media.y0),
-            x1: Math.min(bl.x1, crop.x1, media.x1), y1: Math.min(bl.y1, crop.y1, media.y1) };
-          const own = [box.x0 - av.x0, box.y0 - av.y0, av.x1 - box.x1, av.y1 - box.y1];
           const enough = own.map((v) => v >= b - 0.01);
           if (opts.keepBleed === true && b > 0 && enough.every(Boolean)) {
             keep = true;
@@ -835,6 +837,8 @@
         const s = sources[sources.length - 1];
         s.base = visualMatrix(box, rot);
         s.srcTrim = [box.x0, box.y0, box.x1, box.y1];
+        s.trimFrom = custom ? 'set' : found ? 'marks' : hasTrim ? 'trimbox' : 'page';
+        s.beyond = Math.min(...own);
         s.W = quarter ? th : tw;
         s.H = quarter ? tw : th;
         const group = node.get(N('Group'));
@@ -857,7 +861,8 @@
         warn(`Trim set by hand to ${mm(tw)} × ${mm(th)} mm, centred on the image.`);
         if (tw > W + 0.3 || th > H + 0.3) warn('The trim size set is bigger than the image; the edges will be blank.');
       }
-      sources.push({ ref: img.ref, base, W: tw, H: th });
+      sources.push({ ref: img.ref, base, W: tw, H: th, trimFrom: custom ? 'set' : 'page',
+        beyond: Math.min(W - tw, H - th) / 2, srcSize: [W, H] });
     }
 
     function iccStream(bytes, n, compressed) {
@@ -1026,7 +1031,8 @@
 
       page.setTrimBox(ox, oy, W, H);
       page.setBleedBox(ox - b, oy - b, W + 2 * b, H + 2 * b);
-      info.push({ wMm: W / MM, hMm: H / MM, srcTrim: s.srcTrim });
+      info.push({ wMm: W / MM, hMm: H / MM, srcTrim: s.srcTrim, trimFrom: s.trimFrom, beyondMm: s.beyond / MM,
+        srcSizeMm: s.srcSize && s.srcSize.map((v) => v / MM) });
     }
 
     function addColorSpace(node, ref) {
@@ -1054,7 +1060,7 @@
     return { bytes, pages: info, warnings };
   }
 
-  const api = { addBleed, validateOpts, MM, parseJpeg, parsePng, findCropMarks };
+  const api = { addBleed, validateOpts, MM, parseJpeg, parsePng, findCropMarks, looksLikeBleed };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.AddBleed = api;
 })(typeof self !== 'undefined' ? self : this);

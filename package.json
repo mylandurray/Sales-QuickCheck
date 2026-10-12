@@ -1,7 +1,7 @@
 {
-  "name": "add-bleed",
+  "name": "quick-check",
   "version": "1.0.0",
-  "description": "Add mirrored/stretched bleed and trim marks to artwork",
+  "description": "Quick artwork check for sales: preview, trimmed and booklet views, page count check, add bleed and trim marks",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test \"test/*.test.js\"",
@@ -9,7 +9,8 @@
   },
   "type": "commonjs",
   "devDependencies": {
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.4.299"
   },
   "private": true
 }
