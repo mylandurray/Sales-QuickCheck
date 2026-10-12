@@ -110,7 +110,7 @@
   label.row span { color: var(--muted); }
   label.row .pair { white-space: nowrap; }
   label.row .pair input { width: 62px; }
-  input[type=number], select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px;
+  input[type=number], input[type=text], select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px;
     background: var(--bg); color: var(--ink); font: inherit; }
   input[type=number] { width: 80px; text-align: right; }
   input.bad { border-color: var(--err); outline: 1px solid var(--err); }
@@ -169,6 +169,16 @@
   dialog { max-width: 620px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 22px 26px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { margin-top: 0; }
+  #saveDlg { width: 460px; }
+  #saveDlg label.row { font-size: 16px; }
+  #jobNo { width: 180px; font-size: 18px; font-weight: 700; }
+  #saveList { list-style: none; padding: 0; margin: 14px 0; font-size: 14px; }
+  #saveList li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+  #saveList li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #saveList li span:last-child { color: var(--muted); white-space: nowrap; }
+  #saveMsg { min-height: 1.45em; margin: 10px 0; }
+  #saveMsg.bad { color: var(--err); }
+  #saveHint.saved { color: var(--ok); }
   dialog h3 { margin-bottom: 4px; }
   dialog li { margin-bottom: 4px; }
   dialog details { margin-top: 14px; color: var(--muted); font-size: 13px; }
@@ -223,6 +233,12 @@
         </fieldset>
       </div>
       <details class="notes" id="notes"><summary></summary><ul></ul></details>
+    </section>
+
+    <section class="panel step off" id="step3">
+      <h2><span class="num">3</span>Save</h2>
+      <button class="big primary" id="saveBtn">Save jobs to Print Server</button>
+      <p class="hint" id="saveHint" style="margin-top:8px;text-align:center"></p>
     </section>
 
     <details class="panel settings" id="settings">
@@ -286,18 +302,33 @@
   </div>
 </main>
 
+<dialog id="saveDlg">
+  <h2>Save jobs to Print Server</h2>
+  <label class="row"><span>Job number</span><input type="text" id="jobNo" autocomplete="off" spellcheck="false"></label>
+  <ul id="saveList"></ul>
+  <p class="hint">Print server folder: <b id="serverName"></b> <button class="link" id="serverPick"></button></p>
+  <p id="saveMsg"></p>
+  <p><button id="saveGo" class="primary">Save</button> <button id="saveCancel">Cancel</button></p>
+</dialog>
+
 <dialog id="help">
   <h2>How to use QuickCheck</h2>
   <ol>
-    <li><strong>Add artwork.</strong> Choose a PDF, JPG or PNG, or drop it anywhere on the page. Nothing is uploaded; the file stays on your PC.</li>
+    <li><strong>Add artwork.</strong> Choose a PDF, JPG or PNG, or drop it anywhere on the page.</li>
     <li><strong>Check it.</strong> Green ticks are fine. Anything in amber or red needs a look.</li>
-    <li><strong>Fix it.</strong> If bleed is missing, click <em>Fix</em> on the Bleed check. It saves a new PDF (<em>name</em>_bleed.pdf) with bleed and trim marks to send to production.</li>
+    <li><strong>Fix it.</strong> If bleed is missing, click <em>Fix</em> on the Bleed check. Nothing is saved yet: the file is marked to be saved
+        with bleed and trim marks (as <em>name</em>_bleed.pdf). <em>Undo</em> puts it back.</li>
+    <li><strong>Save it.</strong> Click <em>Save jobs to Print Server</em> and type the job number. Every file in the list goes into the
+        folder for that job on the print server; the folder is made if it isn't there. Fixed files are saved with bleed and trim marks,
+        the rest as they were sent.</li>
   </ol>
+  <p>The first time, QuickCheck asks you to pick the print server's jobs folder and remembers it on this PC.
+     <em>Change</em> in the save window picks a different one. Chrome and Edge may ask again for permission to save there.</p>
   <h3>The checks</h3>
   <ul>
     <li><strong>Size</strong>: the finished size after cutting, also shown at the top of the page. If it's wrong, click <em>Change</em> and pick the right one.</li>
     <li><strong>Bleed</strong>: artwork has to run 3 mm past the cut line so there's no white edge after cutting.
-        If it's missing, <em>Fix</em> adds it. If the file already has bleed, <em>Add trim marks</em> saves it with marks.</li>
+        If it's missing, <em>Fix</em> adds it. If the file already has bleed, <em>Add trim marks</em> marks it to be saved with marks.</li>
     <li><strong>Pages</strong>: a stapled (saddle-stitched) booklet needs a page count that divides by 4: 8, 12, 16…
         covers included. If it doesn't, the customer has to add or remove pages.</li>
   </ul>
@@ -329,10 +360,12 @@
           (or a stretched edge sliver). Anything else outside the trim, such as old marks, is replaced.</li>
       <li>Marks are registration colour, outside the bleed. <em>Hide on-screen seams</em> covers the outer 0.26 mm of
           the trim to hide viewer hairlines.</li>
+      <li>Saving uses the browser's folder access (Chrome and Edge only). Files go straight from this PC to the folder;
+          nothing is sent anywhere else. If the job folder already holds a file of the same name, it asks before replacing it.</li>
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build d6b4385, 2026-10-12</p>
+    <p>Build e7669b5-dirty, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -1432,7 +1465,7 @@
   const fields = ['bleedMm', 'sliverMm', 'markOffsetMm', 'markLenMm', 'markWeightPt', 'imageDpi'];
   const KEY = 'quickcheck.settings';
   // entry.trim = { mode: 'auto' | 'set', w, h } (mm): each file has its own trim setting.
-  const files = []; // { file, kind, trim, doc | bitmap, loadError, url, urlRun, run, opts, pages, warnings, error, el }
+  const files = []; // { file, kind, trim, doc | bitmap, loadError, out, urlRun, run, opts, pages, warnings, error, fixed, savedTo, el }
   let selected = null;
   let view = 'supplied', frame = 0, zoom = null; // zoom: CSS px per pt, null = fit to window
   let drawn = 0;
@@ -1597,10 +1630,7 @@
     entry.busy = true;
     const opts = readOpts(entry);
     const rules = rulesFor(opts);
-    const clear = () => {
-      if (entry.url) URL.revokeObjectURL(entry.url);
-      entry.url = null;
-    };
+    const clear = () => { entry.out = null; };
     if (!Object.values(rules).every(Boolean)) {
       clear(); entry.pages = null; entry.warnings = [];
       const own = Object.entries(rules).every(([id, good]) => good || id === 'trimW' || id === 'trimH');
@@ -1613,7 +1643,7 @@
       const res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, opts);
       if (run !== entry.run) return;
       clear();
-      entry.url = URL.createObjectURL(new Blob([res.bytes], { type: 'application/pdf' }));
+      entry.out = new Blob([res.bytes], { type: 'application/pdf' });
       entry.urlRun = run;
       entry.opts = opts;
       entry.pages = res.pages;
@@ -1641,22 +1671,21 @@
     files.splice(files.indexOf(entry), 1);
     entry.el.remove();
     entry.run++;
-    if (entry.url) URL.revokeObjectURL(entry.url);
     if (entry.doc) entry.doc.loadingTask.destroy();
     if (entry.bitmap) entry.bitmap.close();
     if (selected === entry) select(files[0] || null);
   }
   // Called straight away on any edit: the current output no longer matches the
-  // settings, so it can't be downloaded until the re-run (after the debounce) finishes.
+  // settings, so it can't be saved until the re-run (after the debounce) finishes.
   function markStale(list) {
     for (const f of list) {
       if (!f.kind) continue;
-      f.run++; f.busy = true;
+      f.run++; f.busy = true; f.savedTo = null;
     }
     if (list.includes(selected)) showChecks();
     updateAction();
   }
-  const ready = (e) => !!(e && e.url && e.run === e.urlRun); // never use output from older settings
+  const ready = (e) => !!(e && e.out && e.run === e.urlRun); // never use output from older settings
 
   // ---- checks ----
   const fmt = (n) => n.toFixed(1).replace(/\.0$/, '');
@@ -1667,7 +1696,6 @@
     return hit ? `${hit[0]} ${w < h ? 'portrait' : 'landscape'}` : null;
   }
   const pageCount = (e) => (e.pages ? e.pages.length : e.doc ? e.doc.numPages : e.bitmap ? 1 : 0);
-  const saved = (e) => ready(e) && e.savedRun === e.run;
 
   // Stapled (saddle-stitched) booklets: every folded sheet makes 4 pages.
   function pagesCheck(n) {
@@ -1684,7 +1712,7 @@
   }
 
   // Each check: { label, level: 'ok' | 'warn' | 'bad' | 'info', title, text, change (true = offer to change the size),
-  //               fix (label of the button that saves the file with bleed and trim marks) }.
+  //               fix (label of the button that marks the file to be saved with bleed and trim marks) }.
   function checksFor(e) {
     const out = [];
     if (e.loadError) out.push({ label: 'Problem', level: 'bad', title: 'Can\'t open this file', text: e.loadError });
@@ -1706,9 +1734,9 @@
     const bleed = { label: 'Bleed', level: 'ok', title: 'Has bleed', text: '', fix: 'Add trim marks' };
     if (need === 0) Object.assign(bleed, { level: 'info', title: 'Not checked', text: 'Bleed is set to 0 mm.' });
     else if (beyond >= need - 0.01) { if (!real) Object.assign(bleed, { level: 'info', title: 'Check the edges', text: 'Artwork should reach the blue dashed line.' }); }
-    else if (saved(e)) bleed.title = 'Bleed added';
-    else Object.assign(bleed, { level: 'warn', title: beyond > 0.1 ? `Not enough bleed (${has} of ${fmt(need)} mm)` : 'No bleed', text: 'Fix adds it and saves a new PDF.', fix: 'Fix' });
-    if (saved(e)) Object.assign(bleed, { text: `Saved ${outName(e.file.name)}`, fix: 'Save again', saved: true });
+    else if (e.fixed) bleed.title = e.savedTo ? 'Bleed added' : 'Bleed will be added';
+    else Object.assign(bleed, { level: 'warn', title: beyond > 0.1 ? `Not enough bleed (${has} of ${fmt(need)} mm)` : 'No bleed', text: 'Fix adds it when the job is saved.', fix: 'Fix' });
+    if (e.fixed) Object.assign(bleed, { text: e.savedTo ? `Saved to job ${e.savedTo}` : 'Will be saved with bleed and trim marks.', fix: 'Undo', saved: !!e.savedTo });
     out.push(bleed);
 
     out.push(pagesCheck(e.pages.length));
@@ -1760,8 +1788,8 @@
       } else if (c.fix) {
         b.className = c.fix === 'Fix' ? 'primary fix' : 'link';
         b.textContent = c.fix;
-        b.title = 'Saves a new PDF with bleed and trim marks';
-        b.disabled = !ready(e);
+        b.title = c.fix === 'Undo' ? 'Save this file as it was sent' : 'Adds bleed and trim marks when the job is saved';
+        b.disabled = !ready(e) && !e.fixed;
         b.onclick = fix;
         li.appendChild(b);
       }
@@ -1784,6 +1812,11 @@
     $('step1').classList.toggle('done', !!e);
     $('step2').classList.toggle('off', !e);
     $('step2').classList.toggle('done', !!(e && e.pages));
+    const n = jobFiles().length;
+    $('step3').classList.toggle('off', !n);
+    $('step3').classList.toggle('done', n > 0 && jobFiles().every((f) => f.savedTo));
+    $('saveBtn').disabled = !n;
+    $('saveBtn').textContent = `Save job${n > 1 ? 's' : ''} to Print Server`;
     document.querySelector('input[name=view][value=booklet]').disabled = !e || pageCount(e) < 3;
     document.querySelector('input[name=view][value=trimmed]').disabled = !e;
   }
@@ -1868,7 +1901,7 @@
       booklet: 'Pages side by side, as the reader sees them.' }[view];
     if (!e) {
       const m = message('<strong>Drop artwork here</strong>or click to choose a PDF, JPG or PNG' +
-        '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check it</li><li><i>3</i>Fix any issues</li></ol>', 'empty welcome');
+        '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check and fix</li><li><i>3</i>Save to the print server</li></ol>', 'empty welcome');
       m.onclick = () => $('file').click();
       return stage.replaceChildren(m);
     }
@@ -1942,10 +1975,88 @@
     }
   }
 
-  function download(entry) {
-    const a = document.createElement('a');
-    a.href = entry.url; a.download = outName(entry.file.name);
-    document.body.appendChild(a); a.click(); a.remove();
+  // ---- save to the print server ----
+  // The jobs folder on the print server is picked once and remembered on this PC. Needs the browser's
+  // folder access (File System Access API: Chrome and Edge).
+  const saveDlg = $('saveDlg');
+  let server = null; // FileSystemDirectoryHandle of the jobs folder
+  function kv(mode, fn) {
+    return new Promise((res, rej) => {
+      const open = indexedDB.open('quickcheck', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => rej(open.error);
+      open.onsuccess = () => {
+        const r = fn(open.result.transaction('kv', mode).objectStore('kv'));
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      };
+    });
+  }
+  kv('readonly', (s) => s.get('server')).then((h) => { server = h || null; }, () => {});
+  async function pickServer() {
+    server = await showDirectoryPicker({ id: 'printserver', mode: 'readwrite' });
+    kv('readwrite', (s) => s.put(server, 'server')).catch(() => {}); // not remembered: it just asks again next time
+    showServer();
+  }
+  function showServer() {
+    $('serverName').textContent = server ? server.name : 'not chosen yet';
+    $('serverPick').textContent = server ? 'Change' : 'Choose';
+  }
+  const saveMsg = (t, cls) => { $('saveMsg').textContent = t; $('saveMsg').className = cls || ''; };
+
+  // Every file that can go to the server: with bleed and trim marks once Fix is pressed, else as it was sent.
+  const jobFiles = () => files.filter((f) => f.kind && !f.loadError);
+  const jobName = (f) => (f.fixed ? outName(f.file.name) : f.file.name);
+
+  function openSave() {
+    $('saveList').replaceChildren(...jobFiles().map((f) => {
+      const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = a.title = jobName(f);
+      b.textContent = f.fixed ? 'bleed and trim marks' : 'as sent';
+      li.append(a, b);
+      return li;
+    }));
+    showServer();
+    const can = !!window.showDirectoryPicker;
+    saveMsg(can ? '' : 'Saving to the print server needs Chrome or Edge.', can ? '' : 'bad');
+    $('saveGo').disabled = $('serverPick').disabled = !can;
+    saveDlg.showModal();
+    $('jobNo').select();
+  }
+
+  async function saveJobs() {
+    const job = $('jobNo').value.trim(), list = jobFiles();
+    // The job number becomes a folder name.
+    if (!job || /[\\/:*?"<>|]/.test(job) || /^\.+$/.test(job) || job.endsWith('.')) return saveMsg('Enter the job number.', 'bad');
+    if (list.some((f) => f.fixed && !ready(f))) return saveMsg('Still working on a file. Try again in a moment.', 'bad');
+    $('saveGo').disabled = true;
+    try {
+      if (!server) await pickServer();
+      if (await server.requestPermission({ mode: 'readwrite' }) !== 'granted') return saveMsg('QuickCheck needs permission to save in that folder.', 'bad');
+      const missing = (err) => { if (err.name !== 'NotFoundError') throw err; };
+      let dir = await server.getDirectoryHandle(job).catch(missing);
+      const made = !dir;
+      if (made) dir = await server.getDirectoryHandle(job, { create: true });
+      const clash = [];
+      if (!made) for (const f of list) if (await dir.getFileHandle(jobName(f)).catch(missing)) clash.push(jobName(f));
+      if (clash.length && !confirm(`Job ${job} already has:\n\n${clash.join('\n')}\n\nReplace ${clash.length > 1 ? 'them' : 'it'}?`)) return saveMsg('Nothing was saved.');
+      for (const f of list) {
+        saveMsg(`Saving ${jobName(f)}…`);
+        const w = await (await dir.getFileHandle(jobName(f), { create: true })).createWritable();
+        await w.write(f.fixed ? f.out : f.file);
+        await w.close();
+        f.savedTo = job;
+      }
+      saveDlg.close();
+      $('saveHint').className = 'hint saved';
+      $('saveHint').textContent = `✓ Saved ${list.length} file${list.length > 1 ? 's' : ''} to ${server.name} › ${job}` + (made ? ' (new folder)' : '');
+    } catch (err) {
+      if (err.name === 'AbortError') return saveMsg(''); // the folder picker was cancelled
+      console.error(err);
+      saveMsg('Couldn\'t save: ' + (err.message || err), 'bad');
+    } finally {
+      $('saveGo').disabled = false;
+      refresh();
+    }
   }
 
   // ---- wiring ----
@@ -1956,13 +2067,17 @@
   ['dragleave', 'drop'].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === 'drop' || !e.relatedTarget) stage.classList.remove('over'); }));
   document.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
 
-  // The Fix button: saves the file with bleed and trim marks.
+  // The Fix button: marks the file to be saved with bleed and trim marks; Undo puts it back to as sent.
   function fix() {
-    if (!ready(selected)) return;
-    download(selected);
-    selected.savedRun = selected.run;
+    selected.fixed = !selected.fixed;
+    selected.savedTo = null;
     refresh();
   }
+  $('saveBtn').onclick = openSave;
+  $('saveGo').onclick = saveJobs;
+  $('saveCancel').onclick = () => saveDlg.close();
+  $('serverPick').onclick = () => pickServer().catch((err) => { if (err.name !== 'AbortError') saveMsg('Couldn\'t open that folder: ' + (err.message || err), 'bad'); });
+  $('jobNo').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('saveGo').disabled) saveJobs(); });
 
   // Edits re-run after a short pause. A finish-size edit re-runs only the selected file;
   // any other setting re-runs every file.
@@ -2050,7 +2165,7 @@
   document.addEventListener('keydown', (e) => {
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'radio' && e.target.type !== 'checkbox';
     if (e.key === 'F1' || (e.key === '?' && !typing)) { e.preventDefault(); return help.showModal(); }
-    if (typing || help.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typing || help.open || saveDlg.open || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowLeft' && !$('prev').disabled) { e.preventDefault(); turn(-1); }
     else if (e.key === 'ArrowRight' && !$('next').disabled) { e.preventDefault(); turn(1); }
     else if (e.key === '+' || e.key === '=') zoomBy(1.25);

@@ -10,10 +10,12 @@ Drop in a PDF, JPG or PNG and you get:
 - **Booklet** view: trimmed pages as reader's spreads, with any pages a booklet is short of shown as blanks. The cover can be shown as a spread (back and front together).
 - **Checks**: finish size (and where it came from), whether there's enough bleed, and whether the page count
   works for saddle stitch (a multiple of 4).
-- **Fix**: a button on the Bleed check that adds bleed and trim marks, and saves `name_bleed.pdf`.
+- **Fix**: a button on the Bleed check that marks the file to be saved with bleed and trim marks (as `name_bleed.pdf`).
   Stays vector; page content, fonts and images are copied unchanged.
+- **Save jobs to Print Server**: asks for a job number and saves every file into that job's folder on the print
+  server, making the folder if it isn't there. The jobs folder is picked once and remembered.
 
-It runs entirely in the browser. Files never leave the PC, and no install or internet is needed.
+It runs entirely in the browser: no install or internet is needed, and files only go to the folder you save them in.
 
 ## Use
 
