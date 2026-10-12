@@ -169,16 +169,8 @@
   dialog { max-width: 620px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 22px 26px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { margin-top: 0; }
-  #saveDlg { width: 460px; }
-  #saveDlg label.row { font-size: 16px; }
-  #jobNo { width: 180px; font-size: 18px; font-weight: 700; }
-  #saveList { list-style: none; padding: 0; margin: 14px 0; font-size: 14px; }
-  #saveList li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
-  #saveList li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #saveList li span:last-child { color: var(--muted); white-space: nowrap; }
-  #saveMsg { min-height: 1.45em; margin: 10px 0; }
-  #saveMsg.bad { color: var(--err); }
   #saveHint.saved { color: var(--ok); }
+  #saveHint.bad { color: var(--err); }
   dialog h3 { margin-bottom: 4px; }
   dialog li { margin-bottom: 4px; }
   dialog details { margin-top: 14px; color: var(--muted); font-size: 13px; }
@@ -237,7 +229,7 @@
 
     <section class="panel step off" id="step3">
       <h2><span class="num">3</span>Save</h2>
-      <button class="big primary" id="saveBtn">Save jobs to Print Server</button>
+      <button class="big primary" id="saveBtn">Save to Folder</button>
       <p class="hint" id="saveHint" style="margin-top:8px;text-align:center"></p>
     </section>
 
@@ -302,14 +294,6 @@
   </div>
 </main>
 
-<dialog id="saveDlg">
-  <h2>Save jobs to Print Server</h2>
-  <label class="row"><span>Job number</span><input type="text" id="jobNo" autocomplete="off" spellcheck="false"></label>
-  <ul id="saveList"></ul>
-  <p id="saveMsg"></p>
-  <p><button id="saveGo" class="primary">Save</button> <button id="saveCancel">Cancel</button></p>
-</dialog>
-
 <dialog id="help">
   <h2>How to use QuickCheck</h2>
   <ol>
@@ -317,12 +301,11 @@
     <li><strong>Check it.</strong> Green ticks are fine. Anything in amber or red needs a look.</li>
     <li><strong>Fix it.</strong> If bleed is missing, click <em>Fix</em> on the Bleed check. Nothing is saved yet: the file is marked to be saved
         with bleed and trim marks (as <em>name</em>_bleed.pdf). <em>Undo</em> puts it back.</li>
-    <li><strong>Save it.</strong> Click <em>Save jobs to Print Server</em> and type the job number. Every file in the list goes into the
-        folder for that job on the print server; the folder is made if it isn't there. Fixed files are saved with bleed and trim marks,
-        the rest as they were sent.</li>
+    <li><strong>Save it.</strong> Click <em>Save to Folder</em> and pick a folder on your PC. Every file in the list goes into
+        that folder. Fixed files are saved with bleed and trim marks, the rest as they were sent.</li>
   </ol>
-  <p>Saving only works when QuickCheck is opened from its address on the office network, not from a copy of the file.
-     If a file of the same name is already in the job folder, it asks before replacing it.</p>
+  <p>If a file of the same name is already in the folder, it asks before replacing it. Where the browser can't offer a
+     folder to pick (Firefox, Safari, or QuickCheck opened from a network address), the files go to your Downloads folder instead.</p>
   <h3>The checks</h3>
   <ul>
     <li><strong>Size</strong>: the finished size after cutting, also shown at the top of the page. If it's wrong, click <em>Change</em> and pick the right one.</li>
@@ -359,8 +342,8 @@
           (or a stretched edge sliver). Anything else outside the trim, such as old marks, is replaced.</li>
       <li>Marks are registration colour, outside the bleed. <em>Hide on-screen seams</em> covers the outer 0.26 mm of
           the trim to hide viewer hairlines.</li>
-      <li>Saving uploads the files to the QuickCheck service (<code>server.mjs</code>), which writes them into the jobs
-          folder on the print share. Checking and fixing happen in the browser; nothing is sent until Save is pressed.</li>
+      <li>Checking, fixing and saving all happen in the browser: the files are written straight to the chosen folder
+          and nothing is uploaded.</li>
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
@@ -667,7 +650,7 @@
     else if (beyond >= need - 0.01) { if (!real) Object.assign(bleed, { level: 'info', title: 'Check the edges', text: 'Artwork should reach the blue dashed line.' }); }
     else if (e.fixed) bleed.title = e.savedTo ? 'Bleed added' : 'Bleed will be added';
     else Object.assign(bleed, { level: 'warn', title: beyond > 0.1 ? `Not enough bleed (${has} of ${fmt(need)} mm)` : 'No bleed', text: 'Fix adds it when the job is saved.', fix: 'Fix' });
-    if (e.fixed) Object.assign(bleed, { text: e.savedTo ? `Saved to job ${e.savedTo}` : 'Will be saved with bleed and trim marks.', fix: 'Undo', saved: !!e.savedTo });
+    if (e.fixed) Object.assign(bleed, { text: e.savedTo ? `Saved to ${e.savedTo}` : 'Will be saved with bleed and trim marks.', fix: 'Undo', saved: !!e.savedTo });
     out.push(bleed);
 
     out.push(pagesCheck(e.pages.length));
@@ -749,7 +732,6 @@
     $('step3').classList.toggle('done', allSaved);
     if (!allSaved) $('saveHint').textContent = ''; // the last save no longer covers what's in the list
     $('saveBtn').disabled = !n;
-    $('saveBtn').textContent = `Save job${n > 1 ? 's' : ''} to Print Server`;
     document.querySelector('input[name=view][value=booklet]').disabled = !e || pageCount(e) < 3;
     document.querySelector('input[name=view][value=trimmed]').disabled = !e;
   }
@@ -852,7 +834,7 @@
       booklet: 'Pages side by side, as the reader sees them.' }[view];
     if (!e) {
       const m = message('<strong>Drop artwork here</strong>or click to choose a PDF, JPG or PNG' +
-        '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check and fix</li><li><i>3</i>Save to the print server</li></ol>', 'empty welcome');
+        '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check and fix</li><li><i>3</i>Save to a folder</li></ol>', 'empty welcome');
       m.onclick = () => $('file').click();
       return stage.replaceChildren(m);
     }
@@ -928,70 +910,55 @@
     }
   }
 
-  // ---- save to the print server ----
-  // Files are uploaded to the QuickCheck service (server.mjs), which writes them into the jobs folder on the
-  // print share. A page can't write to a folder itself in every browser.
-  const saveDlg = $('saveDlg');
-  const api = (p, init) => fetch('api/' + p, init);
-  const saveMsg = (t, cls) => { $('saveMsg').textContent = t; $('saveMsg').className = cls || ''; };
+  // ---- save to a folder ----
+  // The user picks a folder on their PC and every file is written into it. Where the browser has no folder
+  // picker (Firefox, Safari, or a page served over plain http) the files are downloaded instead.
 
-  // Every file that can go to the server: with bleed and trim marks once Fix is pressed, else as it was sent.
+  // Every file that can be saved: with bleed and trim marks once Fix is pressed, else as it was sent.
   const jobFiles = () => files.filter((f) => f.kind && !f.loadError);
   const jobName = (f) => (f.fixed ? outName(f.file.name) : f.file.name);
+  const jobData = (f) => (f.fixed ? f.out : f.file);
 
-  async function openSave() {
-    $('saveList').replaceChildren(...jobFiles().map((f) => {
-      const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
-      a.textContent = a.title = jobName(f);
-      b.textContent = f.fixed ? 'bleed and trim marks' : 'as sent';
-      li.append(a, b);
-      return li;
-    }));
-    saveMsg('');
-    $('saveGo').disabled = true;
-    saveDlg.showModal();
-    $('jobNo').select();
-    // Opened as a file, or the service is down: there is nowhere to save to.
-    const up = await api('ping').then((r) => r.ok, () => false);
-    $('saveGo').disabled = !up;
-    if (!up) saveMsg('Can\'t reach the print server. Open QuickCheck from its address on the office network, not from a copy of the file.', 'bad');
+  function download(f) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(jobData(f));
+    a.download = jobName(f);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
 
   async function saveJobs() {
-    const job = $('jobNo').value.trim(), list = jobFiles();
-    // The job number becomes a folder name. Mirrors okName() in server.mjs.
-    if (!job || /[\\/:*?"<>|]/.test(job) || job.startsWith('.') || job.endsWith('.')) return saveMsg('Enter the job number.', 'bad');
-    if (list.some((f) => f.fixed && !ready(f))) return saveMsg('Still working on a file. Try again in a moment.', 'bad');
+    const list = jobFiles();
+    // refresh() clears the hint, so it is set after.
+    const done = (t, cls) => { refresh(); $('saveHint').className = 'hint ' + (cls || ''); $('saveHint').textContent = t; };
+    if (list.some((f) => f.fixed && !ready(f))) return done('Still working on a file. Try again in a moment.', 'bad');
     const names = list.map((f) => jobName(f).toLowerCase());
-    if (new Set(names).size < names.length) return saveMsg('Two files have the same name. Remove one first.', 'bad');
-    $('saveGo').disabled = true;
+    if (new Set(names).size < names.length) return done('Two files have the same name. Remove one first.', 'bad');
+    const count = `${list.length} file${list.length > 1 ? 's' : ''}`;
+    $('saveBtn').disabled = true;
     try {
-      const answer = async (r) => {
-        const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body.error || `the server answered ${r.status}`);
-        return body;
-      };
-      const base = 'jobs/' + encodeURIComponent(job);
-      const there = await answer(await api(base));
-      const have = new Set(there.files.map((n) => n.toLowerCase()));
-      const clash = list.map(jobName).filter((n) => have.has(n.toLowerCase()));
-      if (clash.length && !confirm(`Job ${job} already has:\n\n${clash.join('\n')}\n\nReplace ${clash.length > 1 ? 'them' : 'it'}?`)) return saveMsg('Nothing was saved.');
-      for (const f of list) {
-        saveMsg(`Saving ${jobName(f)}…`);
-        // Only a file the user agreed to replace may overwrite: one that turned up since is refused by the server.
-        const replace = clash.includes(jobName(f)) ? '?replace=1' : '';
-        await answer(await api(`${base}/files/${encodeURIComponent(jobName(f))}${replace}`, { method: 'PUT', body: f.fixed ? f.out : f.file }));
-        f.savedTo = job;
+      if (!window.showDirectoryPicker) {
+        for (const f of list) { download(f); f.savedTo = 'Downloads'; }
+        return done(`✓ Sent ${count} to your Downloads folder`, 'saved');
       }
-      saveDlg.close();
-      $('saveHint').className = 'hint saved';
-      $('saveHint').textContent = `✓ Saved ${list.length} file${list.length > 1 ? 's' : ''} to job ${job}` + (there.exists ? '' : ' (new folder)');
+      // The id makes the browser open the picker at the folder used last time.
+      const dir = await window.showDirectoryPicker({ id: 'quickcheck', mode: 'readwrite' });
+      const clash = [];
+      for (const f of list) if (await dir.getFileHandle(jobName(f)).then(() => true, () => false)) clash.push(jobName(f));
+      if (clash.length && !confirm(`${dir.name} already has:\n\n${clash.join('\n')}\n\nReplace ${clash.length > 1 ? 'them' : 'it'}?`)) return done('Nothing was saved.');
+      for (const f of list) {
+        $('saveHint').className = 'hint';
+        $('saveHint').textContent = `Saving ${jobName(f)}…`;
+        const w = await (await dir.getFileHandle(jobName(f), { create: true })).createWritable();
+        await w.write(jobData(f));
+        await w.close();
+        f.savedTo = dir.name;
+      }
+      done(`✓ Saved ${count} to ${dir.name}`, 'saved');
     } catch (err) {
+      if (err.name === 'AbortError') return done(''); // the folder picker was cancelled
       console.error(err);
-      saveMsg('Couldn\'t save: ' + (err instanceof TypeError ? 'the print server didn\'t answer.' : err.message || err), 'bad');
-    } finally {
-      $('saveGo').disabled = false;
-      refresh();
+      done('Couldn\'t save: ' + (err.message || err), 'bad');
     }
   }
 
@@ -1010,10 +977,7 @@
     refresh();
     loadFixed(selected);
   }
-  $('saveBtn').onclick = openSave;
-  $('saveGo').onclick = saveJobs;
-  $('saveCancel').onclick = () => saveDlg.close();
-  $('jobNo').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('saveGo').disabled) saveJobs(); });
+  $('saveBtn').onclick = saveJobs;
 
   // Edits re-run after a short pause. A finish-size edit re-runs only the selected file;
   // any other setting re-runs every file.
@@ -1101,7 +1065,7 @@
   document.addEventListener('keydown', (e) => {
     const typing = /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'radio' && e.target.type !== 'checkbox';
     if (e.key === 'F1' || (e.key === '?' && !typing)) { e.preventDefault(); return help.showModal(); }
-    if (typing || help.open || saveDlg.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (typing || help.open || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowLeft' && !$('prev').disabled) { e.preventDefault(); turn(-1); }
     else if (e.key === 'ArrowRight' && !$('next').disabled) { e.preventDefault(); turn(1); }
     else if (e.key === '+' || e.key === '=') zoomBy(1.25);

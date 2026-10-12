@@ -1,5 +1,5 @@
 // The QuickCheck service: serves QuickCheck.html and saves uploaded job files into the jobs folder on the
-// print share, so "Save jobs to Print Server" works from any browser. No dependencies.
+// print share. The page saves to a folder on the PC for now and does not call the save API. No dependencies.
 //   JOBS_DIR=/Volumes/Print/Jobs PORT=8080 node server.mjs
 import http from 'node:http';
 import { createWriteStream } from 'node:fs';

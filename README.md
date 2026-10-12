@@ -1,7 +1,7 @@
 # QuickCheck
 
-A one-page web app for a quick look at customer artwork before it goes to production, with a small service
-that saves the checked files to the print server.
+A one-page web app for a quick look at customer artwork before it goes to production, which then saves the
+checked files to a folder on the PC.
 Built for sales reps; forked from [Bleedline](https://github.com/mylandurray/bleedline) and uses its bleed engine.
 
 Drop in a PDF, JPG or PNG and you get:
@@ -13,20 +13,20 @@ Drop in a PDF, JPG or PNG and you get:
   works for saddle stitch (a multiple of 4).
 - **Fix**: a button on the Bleed check that marks the file to be saved with bleed and trim marks (as `name_bleed.pdf`).
   Stays vector; page content, fonts and images are copied unchanged.
-- **Save jobs to Print Server**: asks for a job number and saves every file into that job's folder on the print
-  share, making the folder if it isn't there. Works in any browser.
+- **Save to Folder**: pick a folder on the PC and every file is saved into it. Chrome and Edge show a folder
+  picker when the page is opened as a file or over https; anywhere else the files go to Downloads.
 
-Checking and fixing run entirely in the browser. Nothing leaves the PC until Save is pressed, and then it only
-goes to the QuickCheck service on the office network.
+Checking, fixing and saving run entirely in the browser. Nothing leaves the PC.
 
 ## Use
 
-Open QuickCheck from the address of the machine running the service, e.g. `http://macmini.local:8080`.
-Full instructions are in the page under **? Help** (or press F1).
-
-`QuickCheck.html` also opens by double-clicking it, for checking artwork only: saving needs the service.
+Double-click `QuickCheck.html`, or open it from the address of a machine running the service, e.g.
+`http://macmini.local:8080`. Full instructions are in the page under **? Help** (or press F1).
 
 ## Run the service
+
+For now the page saves to a folder on the PC and doesn't use the service's save API; the service still serves
+the page, and saving to the print server is still in `server.mjs` for when it is switched back on.
 
 `server.mjs` serves the page and writes uploaded files into the jobs folder. It needs Node 18 or newer and
 nothing else: copy `server.mjs` and `QuickCheck.html` to an always-on machine that has the print share mounted.
