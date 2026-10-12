@@ -17,7 +17,7 @@
     --bg: #f3f4f7; --panel: #fff; --ink: #1b2130; --muted: #667085; --line: #dfe3ea;
     --accent: #0a66d8; --accent-ink: #fff; --drop: #eaf2fd; --stage: #e4e7ed;
     --ok: #17834a; --ok-bg: #e6f5ec; --warn: #a35a00; --warn-bg: #fff3d9; --err: #c0392b; --err-bg: #fdeceb;
-    --trim: #e6007e; --bleedline: #0a66d8; --safe: #17834a;
+    --trim: #e6007e; --bleedline: #0a66d8;
   }
   :root[data-theme=dark] { --bg: #14171c; --panel: #1d2129; --ink: #e7eaf0; --muted: #98a1b3; --line: #333a46;
     --accent: #4c94f0; --drop: #1c2a3e; --stage: #0e1014;
@@ -140,7 +140,6 @@
   .key { display: inline-block; width: 16px; border-top: 2px solid; vertical-align: middle; margin: 0 4px 0 10px; }
   .key.trim { border-color: var(--trim); }
   .key.bleed { border-color: var(--bleedline); border-top-style: dashed; }
-  .key.safe { border-color: var(--safe); border-top-style: dashed; }
   #stage { position: relative; overflow: auto; display: flex; background: var(--stage); min-height: 300px; }
   #stage.over { outline: 3px dashed var(--accent); outline-offset: -10px; }
   #stage > * { margin: auto; }
@@ -153,7 +152,8 @@
   .welcome li { flex: 1; }
   .welcome li i { display: grid; place-items: center; width: 28px; height: 28px; margin: 0 auto 6px; border-radius: 50%;
     background: var(--accent); color: var(--accent-ink); font-style: normal; font-weight: 700; }
-  .spread { display: flex; align-items: center; padding: 24px; }
+  .spread { display: flex; align-items: center; gap: 24px; padding: 24px; }
+  .spread.book { gap: 0; }
   .sheet { position: relative; overflow: hidden; background: #fff; flex-shrink: 0; box-shadow: 0 2px 14px rgba(0,0,0,.3); }
   .sheet canvas { display: block; width: 100%; height: 100%; }
   .sheet.blank { background: repeating-linear-gradient(45deg, #fff, #fff 10px, #f6dedb 10px, #f6dedb 20px);
@@ -164,7 +164,6 @@
   .spread.book .sheet:last-child::before { left: 0; background: linear-gradient(to left, transparent, rgba(0,0,0,.2)); z-index: 1; }
   .guide { position: absolute; pointer-events: none; border: 1.5px solid var(--trim); }
   .guide.bleed { border: 1.5px dashed var(--bleedline); }
-  .guide.safe { border: 1.5px dashed var(--safe); }
   #stage.noguides .guide { display: none; }
 
   dialog { max-width: 620px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 22px 26px; }
@@ -264,14 +263,13 @@
         <label><input type="radio" name="view" value="supplied" checked><span>Original</span></label>
         <label><input type="radio" name="view" value="trimmed"><span>Trimmed</span></label>
         <label><input type="radio" name="view" value="booklet"><span>Booklet</span></label>
-        <label><input type="radio" name="view" value="print"><span>Print-ready</span></label>
       </div>
       <span id="viewHint"></span>
     </div>
     <div id="stage"></div>
     <div class="bar bottom">
       <label class="group" id="guideBox"><input type="checkbox" id="guides" checked> Guide lines
-        <span id="guideKey"><i class="key trim"></i>cut line<i class="key bleed"></i>bleed<i class="key safe"></i>keep text inside</span></label>
+        <span><i class="key trim"></i>cut line<i class="key bleed"></i>bleed</span></label>
       <div class="group">
         <button id="prev" title="Previous page (←)">‹</button>
         <span id="pageLabel"></span>
@@ -307,12 +305,12 @@
     <li><strong>Original</strong>: the file as it was sent.</li>
     <li><strong>Trimmed</strong>: what the customer gets after cutting.</li>
     <li><strong>Booklet</strong>: pages side by side as the reader sees them. Red striped pages are ones the booklet is missing.</li>
-    <li><strong>Print-ready</strong>: the new file with bleed and trim marks.</li>
+    <li>A two-page file shows front and back side by side.</li>
   </ul>
+  <p>The preview never shows added bleed or trim marks: those are only in the PDF that <em>Fix</em> saves.</p>
   <p><strong>Guide lines</strong> are only on screen, never in the file:
      <span style="color:var(--trim)">pink</span> is the cut line,
-     <span style="color:var(--bleedline)">blue dashed</span> is where the artwork should reach,
-     <span style="color:var(--safe)">green dashed</span> is the safe area: text and logos outside it may get cut.</p>
+     <span style="color:var(--bleedline)">blue dashed</span> is where the artwork should reach.</p>
   <p>Colours on screen are approximate. Don't judge colour from the preview.</p>
   <p>The <em>Dark</em> / <em>Light</em> button at the top switches the page colours. It follows your PC's setting until you pick one.</p>
   <p><kbd>←</kbd> <kbd>→</kbd> turn pages · <kbd>+</kbd> <kbd>−</kbd> zoom · <kbd>0</kbd> fit · <kbd>F1</kbd> this help</p>
@@ -332,7 +330,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build 4a55634, 2026-10-12</p>
+    <p>Build 3a2c630, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -1429,14 +1427,14 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const MM = AddBleed.MM;
-  const SAFE_MM = 3;
   const fields = ['bleedMm', 'sliverMm', 'markOffsetMm', 'markLenMm', 'markWeightPt', 'imageDpi'];
   const KEY = 'quickcheck.settings';
   // entry.trim = { mode: 'auto' | 'set', w, h } (mm): each file has its own trim setting.
-  const files = []; // { file, kind, trim, doc | bitmap, loadError, url, outBytes, outDoc, urlRun, run, opts, pages, warnings, error, el }
+  const files = []; // { file, kind, trim, doc | bitmap, loadError, url, urlRun, run, opts, pages, warnings, error, el }
   let selected = null;
   let view = 'supplied', frame = 0, zoom = null; // zoom: CSS px per pt, null = fit to window
   let drawn = 0;
+  const GAP = 24; // px between front and back in the preview
 
   // ---- pdf.js ----
   function embedded(id) {
@@ -1589,7 +1587,7 @@
     }
   }
 
-  // Runs the bleed engine: it works out the trim (which the checks and views need) and makes the print-ready PDF.
+  // Runs the bleed engine: it works out the trim (which the checks and views need) and makes the PDF that Fix saves.
   async function process(entry) {
     const done = () => { entry.busy = false; showFlag(entry); if (selected === entry) refresh(); };
     if (!entry.kind) { entry.error = new Error('Only PDF, JPG and PNG files can be checked.'); return done(); }
@@ -1599,8 +1597,7 @@
     const rules = rulesFor(opts);
     const clear = () => {
       if (entry.url) URL.revokeObjectURL(entry.url);
-      if (entry.outDoc) entry.outDoc.then((d) => d.loadingTask.destroy(), () => {});
-      entry.url = entry.outBytes = entry.outDoc = null;
+      entry.url = null;
     };
     if (!Object.values(rules).every(Boolean)) {
       clear(); entry.pages = null; entry.warnings = [];
@@ -1614,7 +1611,6 @@
       const res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, opts);
       if (run !== entry.run) return;
       clear();
-      entry.outBytes = res.bytes;
       entry.url = URL.createObjectURL(new Blob([res.bytes], { type: 'application/pdf' }));
       entry.urlRun = run;
       entry.opts = opts;
@@ -1634,7 +1630,7 @@
     selected = entry;
     for (const f of files) f.el.classList.toggle('sel', f === entry);
     frame = 0; zoom = null;
-    if (view === 'print' || view === 'booklet') setView('supplied');
+    if (view === 'booklet') setView('supplied');
     entryToPanel(); syncUi(); checkOpts();
     $('trimPanel').hidden = !entry || entry.trim.mode !== 'set';
     refresh();
@@ -1644,7 +1640,7 @@
     entry.el.remove();
     entry.run++;
     if (entry.url) URL.revokeObjectURL(entry.url);
-    for (const d of [entry.doc, entry.outDoc]) Promise.resolve(d).then((x) => x && x.loadingTask.destroy(), () => {});
+    if (entry.doc) entry.doc.loadingTask.destroy();
     if (entry.bitmap) entry.bitmap.close();
     if (selected === entry) select(files[0] || null);
   }
@@ -1786,14 +1782,12 @@
     $('step1').classList.toggle('done', !!e);
     $('step2').classList.toggle('off', !e);
     $('step2').classList.toggle('done', !!(e && e.pages));
-    document.querySelector('input[name=view][value=print]').disabled = !ready(e);
     document.querySelector('input[name=view][value=booklet]').disabled = !e || pageCount(e) < 3;
     document.querySelector('input[name=view][value=trimmed]').disabled = !e;
   }
 
   function refresh() {
     showChecks(); updateAction();
-    if (view === 'print' && !ready(selected)) setView('supplied');
     draw();
   }
 
@@ -1802,9 +1796,11 @@
     view = v; frame = 0;
     document.querySelector(`input[name=view][value=${v}]`).checked = true;
   }
-  // The page slots of each frame: one page, or a booklet spread. null = a page that would have to be added.
+  // The page slots of each frame: one page, front and back together, or a booklet spread.
+  // null = a page that would have to be added.
   function frames(e) {
-    const n = view === 'print' ? e.pages.length : pageCount(e);
+    const n = pageCount(e);
+    if (n === 2) return [[0, 1]];
     if (view !== 'booklet') return Array.from({ length: n }, (_, i) => [i]);
     const total = Math.ceil(n / 4) * 4;
     const slot = (i) => (i < n ? i : null);
@@ -1815,10 +1811,8 @@
   }
   // One page of the selected file, in pt with the origin top left: its size, where the trim is, and a painter.
   async function geom(e, i) {
-    const print = view === 'print';
-    if (print && !e.outDoc) e.outDoc = openPdf(e.outBytes.slice());
-    const doc = print ? await e.outDoc : e.doc;
-    const info = !print && e.pages && e.pages[Math.min(i, e.pages.length - 1)];
+    const doc = e.doc;
+    const info = e.pages && e.pages[Math.min(i, e.pages.length - 1)];
     if (doc) {
       const page = await doc.getPage(i + 1);
       const vp = page.getViewport({ scale: 1 });
@@ -1864,10 +1858,9 @@
     const stale = () => token !== drawn;
     $('pageLabel').textContent = $('zoomLabel').textContent = '';
     $('prev').disabled = $('next').disabled = true;
-    $('guideBox').style.visibility = view === 'print' ? 'hidden' : '';
-    $('guideKey').style.display = view === 'supplied' ? '' : 'none';
+    $('guideBox').style.visibility = view === 'supplied' ? '' : 'hidden';
     $('viewHint').textContent = !e ? '' : { supplied: 'The file as it was sent.', trimmed: 'What the customer gets after cutting.',
-      booklet: 'Pages side by side, as the reader sees them.', print: 'The new file, with bleed and trim marks.' }[view];
+      booklet: 'Pages side by side, as the reader sees them.' }[view];
     if (!e) {
       const m = message('<strong>Drop artwork here</strong>or click to choose a PDF, JPG or PNG' +
         '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check it</li><li><i>3</i>Fix any issues</li></ol>', 'empty welcome');
@@ -1875,34 +1868,36 @@
       return stage.replaceChildren(m);
     }
     if (e.loadError) return stage.replaceChildren(message('<strong>No preview</strong>'));
-    if (!e.doc && !e.bitmap && view !== 'print') { if (!e.kind) return stage.replaceChildren(message('<strong>No preview</strong>')); return stage.replaceChildren(message('Loading…')); }
+    if (!e.doc && !e.bitmap) { if (!e.kind) return stage.replaceChildren(message('<strong>No preview</strong>')); return stage.replaceChildren(message('Loading…')); }
     try {
       const all = frames(e);
       frame = Math.max(0, Math.min(frame, all.length - 1));
       const slots = all[frame];
       const total = pageCount(e);
       const nums = slots.filter((i) => i != null).map((i) => i + 1);
-      $('pageLabel').textContent = all.length < 2 ? ''
+      const book = view === 'booklet' && slots.length === 2;
+      $('pageLabel').textContent = total === 2 ? 'Front and back' : all.length < 2 ? ''
         : view === 'booklet' && frame === 0 ? 'Front cover'
         : view === 'booklet' && frame === all.length - 1 ? (nums.length ? `Back cover (page ${nums[0]})` : 'Back cover')
         : nums.length ? `Page${nums.length > 1 ? 's' : ''} ${nums.join('–')} of ${total}` : 'Blank pages';
       $('prev').disabled = frame === 0; $('next').disabled = frame === all.length - 1;
 
-      const whole = view === 'supplied' || view === 'print';
+      const whole = view === 'supplied';
       const geoms = await Promise.all(slots.map((i) => (i == null ? null : geom(e, i))));
       if (stale()) return;
       const ref = geoms.find(Boolean) || await geom(e, 0); // blank slots take the size of a real page
       if (stale()) return;
       const boxes = geoms.map((g) => { const q = g || ref; return whole ? { x: 0, y: 0, w: q.w, h: q.h } : q.trim; });
       const W = boxes.reduce((a, b) => a + b.w, 0), H = Math.max(...boxes.map((b) => b.h));
-      const fit = Math.max(0.02, Math.min((stage.clientWidth - 56) / W, (stage.clientHeight - 56) / H));
+      const gap = book ? 0 : GAP * (slots.length - 1); // front and back sit apart; booklet pages meet at the fold
+      const fit = Math.max(0.02, Math.min((stage.clientWidth - 56 - gap) / W, (stage.clientHeight - 56) / H));
       const s = zoom || fit;
       $('zoomLabel').textContent = Math.round(s / (96 / 72) * 100) + '%';
       // Canvas pixels per pt: sharp on this screen, but capped so a big zoom can't run out of memory.
       const ppp = Math.min(s * (window.devicePixelRatio || 1), Math.sqrt(24e6 / (W * H)));
 
       const spread = document.createElement('div');
-      spread.className = 'spread' + (view === 'booklet' && slots.length === 2 ? ' book' : '');
+      spread.className = 'spread' + (book ? ' book' : '');
       const bleedMm = e.opts ? e.opts.bleedMm : 0;
       for (let k = 0; k < slots.length; k++) {
         const g = geoms[k], b = boxes[k];
@@ -1925,13 +1920,10 @@
             ctx.drawImage(full, -Math.round(b.x * ppp), -Math.round(b.y * ppp));
           }
           sheet.appendChild(c);
-          if (view !== 'print' && e.pages) {
-            const t = g.trim, ox = t.x - b.x, oy = t.y - b.y, sf = SAFE_MM * MM, bl = bleedMm * MM;
-            if (view === 'supplied') {
-              if (bl > 0) sheet.appendChild(guide('bleed', ox - bl, oy - bl, t.w + 2 * bl, t.h + 2 * bl, s));
-              sheet.appendChild(guide('trim', ox, oy, t.w, t.h, s));
-            }
-            if (t.w > 4 * sf && t.h > 4 * sf) sheet.appendChild(guide('safe', ox + sf, oy + sf, t.w - 2 * sf, t.h - 2 * sf, s));
+          if (whole && e.pages) {
+            const t = g.trim, bl = bleedMm * MM;
+            if (bl > 0) sheet.appendChild(guide('bleed', t.x - bl, t.y - bl, t.w + 2 * bl, t.h + 2 * bl, s));
+            sheet.appendChild(guide('trim', t.x, t.y, t.w, t.h, s));
           }
         }
         spread.appendChild(sheet);
@@ -1959,12 +1951,11 @@
   ['dragleave', 'drop'].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === 'drop' || !e.relatedTarget) stage.classList.remove('over'); }));
   document.addEventListener('drop', (e) => addFiles(e.dataTransfer.files));
 
-  // The Fix button: saves the file with bleed and trim marks, and shows it.
+  // The Fix button: saves the file with bleed and trim marks.
   function fix() {
     if (!ready(selected)) return;
     download(selected);
     selected.savedRun = selected.run;
-    setView('print'); zoom = null;
     refresh();
   }
 
