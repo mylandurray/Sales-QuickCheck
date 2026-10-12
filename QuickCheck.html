@@ -6,31 +6,96 @@
 <title>QuickCheck</title>
 <style>
   :root {
-    --bg: #f4f5f7; --panel: #fff; --ink: #1d2330; --muted: #677085; --line: #d9dde5;
-    --accent: #0a66d8; --accent-ink: #fff; --ok: #1a8a4a; --err: #c0392b; --warn: #a15c00; --drop: #eaf2fd;
-    --stage: #e3e6ec; --trim: #e6007e; --bleedline: #0a66d8; --safe: #1a8a4a;
+    --bg: #f3f4f7; --panel: #fff; --ink: #1b2130; --muted: #667085; --line: #dfe3ea;
+    --accent: #0a66d8; --accent-ink: #fff; --drop: #eaf2fd; --stage: #e4e7ed;
+    --ok: #17834a; --ok-bg: #e6f5ec; --warn: #a35a00; --warn-bg: #fff3d9; --err: #c0392b; --err-bg: #fdeceb;
+    --trim: #e6007e; --bleedline: #0a66d8; --safe: #17834a;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #15181e; --panel: #1e222a; --ink: #e6e9ef; --muted: #98a0b3; --line: #343a46;
-      --accent: #4c94f0; --drop: #1d2a3d; --warn: #f0b350; --ok: #4cc38a; --err: #ef7667; --stage: #0f1115; }
+    :root { --bg: #14171c; --panel: #1d2129; --ink: #e7eaf0; --muted: #98a1b3; --line: #333a46;
+      --accent: #4c94f0; --drop: #1c2a3e; --stage: #0e1014;
+      --ok: #4cc38a; --ok-bg: #16301f; --warn: #f0b350; --warn-bg: #3a2c10; --err: #f08273; --err-bg: #3b1c18; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px;
     border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 17px; margin: 0; white-space: nowrap; }
-  header button { white-space: nowrap; flex-shrink: 0; }
-  header .left { display: flex; align-items: baseline; gap: 18px; min-width: 0; flex: 1; flex-wrap: wrap; row-gap: 2px; }
-  #trimInfo { display: flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 100%; color: var(--muted); white-space: nowrap; }
-  #trimInfo strong { color: var(--ink); font-size: 15px; flex-shrink: 0; }
-  #trimInfo span { overflow: hidden; text-overflow: ellipsis; }
-  main { display: grid; grid-template-columns: 330px 1fr; gap: 16px; padding: 16px 20px; height: calc(100vh - 52px); }
-  @media (max-width: 800px) { main { grid-template-columns: 1fr; height: auto; } .work { height: 80vh; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
-  .side { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  header h1 { font-size: 18px; margin: 0; }
+  header h1 small { font-weight: 400; font-size: 14px; color: var(--muted); margin-left: 10px; }
+  main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px 20px; height: calc(100vh - 52px); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; height: auto; } .work { height: 80vh; } header h1 small { display: none; } }
+  .side { display: flex; flex-direction: column; gap: 12px; overflow: auto; padding-right: 2px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0; }
+
+  /* steps */
+  .step > h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; margin: 0 0 12px; }
+  .step .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+    font-size: 14px; font-weight: 700; background: var(--accent); color: var(--accent-ink); }
+  .step.done .num { background: var(--ok); color: #fff; font-size: 0; }
+  .step.done .num::before { content: '✓'; font-size: 15px; }
+  .step.off { opacity: .5; }
+  .step.off .num { background: var(--muted); }
+
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { color: var(--muted); cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.big { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px 14px;
+    font-size: 16px; font-weight: 600; border-radius: 8px; }
+  button.big svg { width: 18px; height: 18px; }
+  button.big.primary:hover:not(:disabled) { filter: brightness(1.1); }
+  button.big:disabled { background: var(--line); border-color: var(--line); color: var(--muted); }
+  button.link { border: 0; background: none; padding: 0; color: var(--accent); font-size: 13px; text-decoration: underline; }
+  button.rm { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 2px 6px; }
+  button.rm:hover { color: var(--err); }
+
+  #list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 10px; max-height: 170px; overflow-y: auto; }
+  #list:empty { display: none; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border: 1px solid var(--line);
+    border-radius: 7px; cursor: pointer; }
+  .item.sel { border-color: var(--accent); background: var(--drop); }
+  .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .flag { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex-shrink: 0; }
+  .item .flag.ok { background: var(--ok); } .item .flag.warn { background: var(--warn); } .item .flag.bad { background: var(--err); }
+
+  /* checks */
+  #verdict { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; font-size: 17px; font-weight: 700;
+    margin-bottom: 12px; background: var(--bg); color: var(--muted); }
+  #verdict:empty { display: none; }
+  #verdict.ok { background: var(--ok-bg); color: var(--ok); }
+  #verdict.warn { background: var(--warn-bg); color: var(--warn); }
+  #verdict.bad { background: var(--err-bg); color: var(--err); }
+  #checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  #checks li { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; padding: 9px 10px;
+    border-radius: 8px; border: 1px solid var(--line); }
+  #checks li.warn { background: var(--warn-bg); border-color: transparent; }
+  #checks li.bad { background: var(--err-bg); border-color: transparent; }
+  #checks .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 14px;
+    font-weight: 700; color: #fff; background: var(--muted); }
+  #checks .ok .dot { background: var(--ok); }
+  #checks .warn .dot { background: var(--warn); }
+  #checks .bad .dot { background: var(--err); }
+  @media (prefers-color-scheme: dark) { #checks .dot { color: #14171c; } }
+  #checks .label { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  #checks b { display: block; font-size: 15px; }
+  #checks .t { display: block; font-size: 13px; color: var(--muted); }
+  #checks .t:empty { display: none; }
+  #checks .warn .t, #checks .warn .label { color: var(--warn); }
+  #checks .bad .t, #checks .bad .label { color: var(--err); }
+  #trimPanel { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+  details.notes { margin-top: 10px; }
+  details summary { cursor: pointer; }
+  details.notes summary { color: var(--muted); font-size: 13px; }
+  details.notes ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+  #goHint { margin-top: 8px; text-align: center; }
+  #goHint.saved { color: var(--ok); font-weight: 600; }
+
+  /* form bits (size and advanced settings) */
   fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
-  legend, .panel > h2 { font-weight: 600; font-size: 14px; margin: 0 0 6px; padding: 0; }
-  label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  legend { font-weight: 600; font-size: 14px; margin: 0 0 6px; padding: 0; }
+  label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
   label.row span { color: var(--muted); }
   label.row .pair { white-space: nowrap; }
   label.row .pair input { width: 62px; }
@@ -38,144 +103,122 @@
     background: var(--bg); color: var(--ink); font: inherit; }
   input[type=number] { width: 80px; text-align: right; }
   input.bad { border-color: var(--err); outline: 1px solid var(--err); }
-  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .seg label { flex: 1; text-align: center; padding: 5px 0; cursor: pointer; }
-  .seg input { display: none; }
-  .seg input:checked + span { color: var(--accent); font-weight: 600; }
-  .seg label:has(input:checked) { background: var(--drop); }
-  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-    padding: 5px 12px; border-radius: 6px; cursor: pointer; }
-  button:disabled { color: var(--muted); cursor: default; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button.big { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px;
-    font-size: 15px; font-weight: 600; border-radius: 7px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-  button.big svg { width: 17px; height: 17px; }
-  button.big:hover:not(:disabled) { filter: brightness(1.1); }
-  button.big:disabled { background: var(--line); border-color: var(--line); color: var(--muted); box-shadow: none; }
-  button.rm { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 2px 6px; }
-  button.rm:hover { color: var(--err); }
-  #list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; max-height: 190px; overflow-y: auto; }
-  #list:empty { display: none; }
-  .item { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border: 1px solid var(--line);
-    border-radius: 6px; cursor: pointer; flex-wrap: wrap; }
-  .item.sel { border-color: var(--accent); background: var(--drop); }
-  .item .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .meta { flex-basis: 100%; color: var(--muted); font-size: 12px; }
-  .item .meta.err { color: var(--err); }
-  .hint { color: var(--muted); font-size: 12px; margin: 0; }
-
-  #checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
-  #checks li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; }
-  #checks .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
-    font-weight: 700; color: #fff; background: var(--muted); }
-  #checks .ok .dot { background: var(--ok); }
-  #checks .warn .dot { background: var(--warn); }
-  #checks .bad .dot { background: var(--err); }
-  #checks b { display: block; }
-  #checks span.t { color: var(--muted); font-size: 13px; }
-  #checks .warn span.t { color: var(--warn); }
-  #checks .bad span.t { color: var(--err); }
-  details summary { cursor: pointer; font-weight: 600; }
-  details.notes { margin-top: 10px; }
-  details.notes summary { font-weight: 400; color: var(--muted); font-size: 13px; }
-  details.notes ul { margin: 6px 0 0; padding-left: 18px; font-size: 12px; color: var(--warn); }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg label { flex: 1; text-align: center; padding: 6px 0; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: var(--drop); color: var(--accent); font-weight: 600; }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  details.settings { padding: 12px 16px; }
+  details.settings > summary { color: var(--muted); font-size: 14px; }
   details.settings > .body { display: grid; gap: 14px; margin-top: 12px; }
 
-  .work { display: grid; grid-template-rows: auto 1fr; min-height: 0; border: 1px solid var(--line); border-radius: 8px;
+  /* preview */
+  .work { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; border: 1px solid var(--line); border-radius: 10px;
     background: var(--panel); overflow: hidden; }
-  .bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .bar .seg label { padding: 5px 14px; white-space: nowrap; }
-  .bar .seg label:has(input:disabled) { color: var(--muted); opacity: .55; cursor: default; }
-  .bar .grow { flex: 1; }
+  .bar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; flex-wrap: wrap; }
+  .bar.top { border-bottom: 1px solid var(--line); }
+  .bar.bottom { border-top: 1px solid var(--line); justify-content: space-between; }
+  .bar .seg label { padding: 7px 16px; white-space: nowrap; }
+  .bar .seg label:has(input:disabled) { color: var(--muted); opacity: .5; cursor: default; }
+  #viewHint { color: var(--muted); font-size: 14px; flex: 1; min-width: 180px; }
   .bar .group { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .bar .group button { padding: 4px 10px; min-width: 32px; }
-  #pageLabel { min-width: 120px; text-align: center; }
-  #zoomLabel { min-width: 44px; text-align: center; color: var(--muted); }
-  .key { display: inline-block; width: 14px; border-top: 2px solid; vertical-align: middle; margin: 0 3px 0 8px; }
+  .bar .group button { padding: 5px 11px; min-width: 34px; }
+  #pageLabel { min-width: 130px; text-align: center; font-weight: 600; }
+  #zoomLabel { min-width: 46px; text-align: center; color: var(--muted); font-size: 13px; }
+  #guideBox { font-size: 13px; color: var(--muted); gap: 4px; }
+  .key { display: inline-block; width: 16px; border-top: 2px solid; vertical-align: middle; margin: 0 4px 0 10px; }
   .key.trim { border-color: var(--trim); }
   .key.bleed { border-color: var(--bleedline); border-top-style: dashed; }
   .key.safe { border-color: var(--safe); border-top-style: dashed; }
   #stage { position: relative; overflow: auto; display: flex; background: var(--stage); min-height: 300px; }
-  #stage.over { outline: 3px dashed var(--accent); outline-offset: -8px; }
+  #stage.over { outline: 3px dashed var(--accent); outline-offset: -10px; }
   #stage > * { margin: auto; }
-  .empty { text-align: center; color: var(--muted); padding: 40px; cursor: pointer; }
+  .empty { text-align: center; color: var(--muted); padding: 40px; }
   .empty strong { display: block; color: var(--ink); font-size: 18px; margin-bottom: 4px; }
+  .welcome { cursor: pointer; border: 2px dashed var(--line); border-radius: 14px; padding: 36px 44px; background: var(--panel); max-width: 520px; }
+  .welcome:hover { border-color: var(--accent); }
+  .welcome strong { font-size: 22px; margin-bottom: 6px; }
+  .welcome ol { list-style: none; display: flex; gap: 18px; justify-content: center; padding: 0; margin: 22px 0 0; font-size: 14px; }
+  .welcome li { flex: 1; }
+  .welcome li i { display: grid; place-items: center; width: 28px; height: 28px; margin: 0 auto 6px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink); font-style: normal; font-weight: 700; }
   .spread { display: flex; align-items: center; padding: 24px; }
   .sheet { position: relative; overflow: hidden; background: #fff; flex-shrink: 0; box-shadow: 0 2px 14px rgba(0,0,0,.3); }
   .sheet canvas { display: block; width: 100%; height: 100%; }
-  .sheet.blank { background: repeating-linear-gradient(45deg, #fff, #fff 10px, #f3e3e3 10px, #f3e3e3 20px);
-    display: grid; place-items: center; color: #c0392b; font-weight: 600; text-align: center; outline: 2px dashed #c0392b; outline-offset: -2px; }
+  .sheet.blank { background: repeating-linear-gradient(45deg, #fff, #fff 10px, #f6dedb 10px, #f6dedb 20px);
+    display: grid; place-items: center; color: #c0392b; font-weight: 700; font-size: 16px; text-align: center; outline: 2px dashed #c0392b; outline-offset: -2px; }
   .spread.book .sheet:first-child::after, .spread.book .sheet:last-child::before { content: ''; position: absolute; top: 0; bottom: 0;
     width: 7%; pointer-events: none; }
   .spread.book .sheet:first-child::after { right: 0; background: linear-gradient(to right, transparent, rgba(0,0,0,.2)); }
   .spread.book .sheet:last-child::before { left: 0; background: linear-gradient(to left, transparent, rgba(0,0,0,.2)); z-index: 1; }
-  .guide { position: absolute; pointer-events: none; border: 1px solid var(--trim); }
-  .guide.bleed { border: 1px dashed var(--bleedline); }
-  .guide.safe { border: 1px dashed var(--safe); }
+  .guide { position: absolute; pointer-events: none; border: 1.5px solid var(--trim); }
+  .guide.bleed { border: 1.5px dashed var(--bleedline); }
+  .guide.safe { border: 1.5px dashed var(--safe); }
   #stage.noguides .guide { display: none; }
 
-  dialog { max-width: 660px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px 24px; }
+  dialog { max-width: 620px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 22px 26px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h2 { margin-top: 0; }
   dialog h3 { margin-bottom: 4px; }
-  dialog p, dialog li { color: var(--ink); }
+  dialog li { margin-bottom: 4px; }
+  dialog details { margin-top: 14px; color: var(--muted); font-size: 13px; }
+  dialog details li, dialog details p { color: var(--muted); }
   kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 12px; }
 </style>
 </head>
 <body>
 <header>
-  <div class="left">
-    <h1>QuickCheck</h1>
-    <span id="trimInfo"></span>
-  </div>
-  <button id="helpBtn" title="Help (F1 or ?)">? Help</button>
+  <h1>QuickCheck <small>Check customer artwork before it goes to print</small></h1>
+  <button id="helpBtn" title="Help (F1)">? Help</button>
 </header>
 <main>
   <div class="side">
-    <div class="panel">
-      <button id="addBtn" style="width:100%">Add artwork…</button>
-      <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
-      <p class="hint" style="margin-top:6px">PDF, JPG or PNG. Or drop files anywhere on the page. Nothing is uploaded.</p>
+    <section class="panel step" id="step1">
+      <h2><span class="num">1</span>Add artwork</h2>
       <div id="list"></div>
-    </div>
+      <button class="big primary" id="addBtn">Choose a file</button>
+      <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
+      <p class="hint" id="addHint" style="margin-top:8px;text-align:center">PDF, JPG or PNG. Or drop it anywhere on this page.</p>
+    </section>
 
-    <div class="panel" id="checkPanel">
-      <h2>Checks</h2>
+    <section class="panel step off" id="step2">
+      <h2><span class="num">2</span>Check it</h2>
+      <div id="verdict"></div>
       <ul id="checks"></ul>
+      <div id="trimPanel" hidden>
+        <fieldset id="trimFs">
+          <legend>Finished size</legend>
+          <div class="seg">
+            <label><input type="radio" name="trim" value="auto" checked><span>From the file</span></label>
+            <label><input type="radio" name="trim" value="set"><span>Choose a size</span></label>
+          </div>
+          <label class="row" id="presetRow"><span>Standard size</span>
+            <select id="preset">
+              <option value="">Choose…</option>
+              <option value="297x420">A3</option>
+              <option value="210x297">A4</option>
+              <option value="148x210">A5</option>
+              <option value="105x148">A6</option>
+              <option value="99x210">DL</option>
+              <option value="85x55">Business card 85 × 55</option>
+            </select></label>
+          <label class="row" id="trimRow"><span>Width × height (mm)</span>
+            <span class="pair"><input type="number" id="trimW" min="1" step="0.5"> × <input type="number" id="trimH" min="1" step="0.5">
+              <button type="button" id="swap" title="Swap width and height">⇄</button></span></label>
+          <p class="hint" id="trimHint"></p>
+        </fieldset>
+      </div>
       <details class="notes" id="notes"><summary></summary><ul></ul></details>
-    </div>
+    </section>
 
-    <div class="panel" id="trimPanel">
-      <fieldset id="trimFs">
-        <legend>Finish size (selected file)</legend>
-        <div class="seg">
-          <label><input type="radio" name="trim" value="auto" checked><span>Auto</span></label>
-          <label><input type="radio" name="trim" value="set"><span>Set size</span></label>
-        </div>
-        <label class="row" id="presetRow"><span>Standard size</span>
-          <select id="preset">
-            <option value="">Choose…</option>
-            <option value="297x420">A3</option>
-            <option value="210x297">A4</option>
-            <option value="148x210">A5</option>
-            <option value="105x148">A6</option>
-            <option value="99x210">DL</option>
-            <option value="85x55">Business card 85 × 55</option>
-          </select></label>
-        <label class="row" id="trimRow"><span>W × H (mm)</span>
-          <span class="pair"><input type="number" id="trimW" min="1" step="0.5"> × <input type="number" id="trimH" min="1" step="0.5">
-            <button type="button" id="swap" title="Swap width and height">⇄</button></span></label>
-        <p class="hint" id="trimHint"></p>
-      </fieldset>
-    </div>
-
-    <div class="panel">
+    <section class="panel step off" id="step3">
+      <h2><span class="num">3</span>Make it print-ready</h2>
       <button class="primary big" id="go" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span>Add bleed &amp; trim marks</span></button>
-      <p class="hint" id="goHint" style="margin-top:8px"></p>
-    </div>
+      <p class="hint" id="goHint"></p>
+    </section>
 
     <details class="panel settings" id="settings">
-      <summary>Bleed &amp; trim mark settings</summary>
+      <summary>Advanced settings (prepress)</summary>
       <div class="body">
         <fieldset>
           <legend>Bleed</legend>
@@ -188,7 +231,6 @@
           <p class="hint" id="modeHint"></p>
           <label class="row"><span>Use the file's own bleed when it has enough</span><input type="checkbox" id="keepBleed" checked></label>
           <label class="row"><span>Hide on-screen seams</span><input type="checkbox" id="hideSeams"></label>
-          <p class="hint">Hides hairlines some PDF viewers show where bleed meets artwork, by covering the outer 0.26 mm of the trim. For on-screen proofs.</p>
         </fieldset>
         <fieldset>
           <legend>Trim marks</legend>
@@ -202,28 +244,30 @@
           <legend>Images (JPG / PNG)</legend>
           <label class="row"><span>Use dpi saved in the file</span><input type="checkbox" id="useFileDpi" checked></label>
           <label class="row"><span>Otherwise use (dpi)</span><input type="number" id="imageDpi" min="1" step="1" value="300"></label>
-          <p class="hint">Size of an image = pixels ÷ dpi.</p>
         </fieldset>
       </div>
     </details>
   </div>
 
   <div class="work">
-    <div class="bar">
+    <div class="bar top">
       <div class="seg" id="views">
-        <label title="The file exactly as it was sent"><input type="radio" name="view" value="supplied" checked><span>As supplied</span></label>
-        <label title="Cut down to the finish size"><input type="radio" name="view" value="trimmed"><span>Trimmed</span></label>
-        <label title="Trimmed pages side by side, as the reader sees them"><input type="radio" name="view" value="booklet"><span>Booklet</span></label>
-        <label title="The file with bleed and trim marks added"><input type="radio" name="view" value="print"><span>Print-ready</span></label>
+        <label><input type="radio" name="view" value="supplied" checked><span>Original</span></label>
+        <label><input type="radio" name="view" value="trimmed"><span>Trimmed</span></label>
+        <label><input type="radio" name="view" value="booklet"><span>Booklet</span></label>
+        <label><input type="radio" name="view" value="print"><span>Print-ready</span></label>
       </div>
+      <span id="viewHint"></span>
+    </div>
+    <div id="stage"></div>
+    <div class="bar bottom">
+      <label class="group" id="guideBox"><input type="checkbox" id="guides" checked> Guide lines
+        <span id="guideKey"><i class="key trim"></i>cut line<i class="key bleed"></i>bleed<i class="key safe"></i>keep text inside</span></label>
       <div class="group">
-        <button id="prev" title="Previous (←)">‹</button>
+        <button id="prev" title="Previous page (←)">‹</button>
         <span id="pageLabel"></span>
-        <button id="next" title="Next (→)">›</button>
+        <button id="next" title="Next page (→)">›</button>
       </div>
-      <span class="grow"></span>
-      <label class="group" id="guideBox"><input type="checkbox" id="guides" checked> Guides
-        <span id="guideKey"><i class="key trim"></i>trim<i class="key bleed"></i>bleed<i class="key safe"></i>safe</span></label>
       <div class="group">
         <button id="zoomOut" title="Zoom out (-)">−</button>
         <span id="zoomLabel"></span>
@@ -231,78 +275,56 @@
         <button id="zoomFit" title="Fit to window (0)">Fit</button>
       </div>
     </div>
-    <div id="stage"></div>
   </div>
 </main>
 
 <dialog id="help">
-  <h2>QuickCheck — help</h2>
-  <p>A quick look at customer artwork before it goes to production: what it looks like, what it looks like trimmed,
-     whether it has bleed, and whether a booklet has a workable page count. One button adds bleed and trim marks.
-     Everything runs in this page; files never leave your PC.</p>
-  <h3>Using it</h3>
+  <h2>How to use QuickCheck</h2>
   <ol>
-    <li>Drop one or more PDF, JPG or PNG files anywhere on the page (or click <strong>Add artwork</strong>).</li>
-    <li>Look at the preview and read the <strong>Checks</strong> on the left. Click a file in the list to switch to it.</li>
-    <li>If the finish size is wrong, set it under <strong>Finish size</strong>.</li>
-    <li>Click <strong>Add bleed &amp; trim marks</strong> to save <em>name</em>_bleed.pdf and see it under <em>Print-ready</em>.</li>
+    <li><strong>Add artwork.</strong> Choose a PDF, JPG or PNG, or drop it anywhere on the page. Nothing is uploaded; the file stays on your PC.</li>
+    <li><strong>Check it.</strong> Green ticks are fine. Anything in amber or red needs a look.</li>
+    <li><strong>Make it print-ready.</strong> <em>Add bleed &amp; trim marks</em> saves a new PDF (<em>name</em>_bleed.pdf) to send to production.</li>
   </ol>
-  <h3>Views</h3>
+  <h3>The checks</h3>
   <ul>
-    <li><strong>As supplied</strong>: the file exactly as sent, including any bleed and marks it already has.</li>
-    <li><strong>Trimmed</strong>: cut down to the finish size, which is what the customer gets back.</li>
-    <li><strong>Booklet</strong>: the trimmed pages side by side as the reader sees them: front cover, then pages 2–3,
-        4–5 and so on, then the back cover. If the page count isn't a multiple of 4, the pages that would have to be added
-        are shown as red hatched <em>blank</em> pages at the end.</li>
-    <li><strong>Print-ready</strong>: the file with bleed and trim marks added. Available once the file has been processed.</li>
+    <li><strong>Size</strong>: the finished size after cutting. If it's wrong, click <em>Change</em> and pick the right one.</li>
+    <li><strong>Bleed</strong>: artwork has to run 3 mm past the cut line so there's no white edge after cutting.
+        If it's missing, step 3 adds it.</li>
+    <li><strong>Pages</strong>: a stapled (saddle-stitched) booklet needs a page count that divides by 4: 8, 12, 16…
+        covers included. If it doesn't, the customer has to add or remove pages.</li>
   </ul>
-  <p><kbd>←</kbd> <kbd>→</kbd> turn pages, <kbd>+</kbd> <kbd>−</kbd> zoom, <kbd>0</kbd> fits the page to the window.</p>
-  <p><strong>Guides</strong> draws the <span style="color:var(--trim)">trim</span> (solid), where the
-     <span style="color:var(--bleedline)">bleed</span> has to reach (dashed, outside the trim) and the
-     <span style="color:var(--safe)">safe area</span> (dashed, 3 mm inside the trim: keep text and logos inside it).
-     Guides are only on screen; they are never added to the file.</p>
-  <p>Colours on screen are approximate, especially CMYK and spot colours. Don't use the preview to judge colour.</p>
-  <h3>Checks</h3>
+  <h3>The preview</h3>
   <ul>
-    <li><strong>Finish size</strong>: the trimmed size and where it came from: the PDF's TrimBox, crop marks found on
-        the page, a size set by hand, or (when the file has none of those) the page size. If it came from the page
-        size and the file already includes bleed, the size will be too big: set the right one under <em>Finish size</em>.</li>
-    <li><strong>Bleed</strong>: how much artwork there is beyond the trim on the tightest side, against the bleed
-        amount in the settings (3 mm unless changed). When the trim came from crop marks or a size set by hand, this is
-        how far the <em>page</em> goes beyond the trim; check in the preview that the artwork really runs out that far.</li>
-    <li><strong>Pages</strong>: the page count, and for anything over 2 pages whether it works as a saddle-stitched
-        booklet. Saddle stitch needs a multiple of 4 pages (4, 8, 12, 16…) counting the covers, because each folded
-        sheet makes 4 pages. Over 64 pages is flagged as possibly too thick to stitch; check with production.</li>
-    <li><strong>Notes</strong> lists anything else found in the file (layers, annotations that won't print,
-        image dpi, PDF/X claims). Read these before sending the print-ready file on.</li>
+    <li><strong>Original</strong>: the file as it was sent.</li>
+    <li><strong>Trimmed</strong>: what the customer gets after cutting.</li>
+    <li><strong>Booklet</strong>: pages side by side as the reader sees them. Red striped pages are ones the booklet is missing.</li>
+    <li><strong>Print-ready</strong>: the new file with bleed and trim marks.</li>
   </ul>
-  <h3>Finish size</h3>
-  <ul>
-    <li><strong>Auto</strong> uses the PDF's TrimBox if it has one (a TrimBox the same as the page counts as
-        none). Otherwise it looks for printer's crop marks on the page and uses the rectangle they mark; failing that,
-        the page size. Crop marks are only trusted when it's clear-cut; anything doubtful falls back to the page size
-        with a note.</li>
-    <li><strong>Set size</strong> uses the width × height you enter or pick from <em>Standard size</em> (as the
-        artwork appears on screen; ⇄ swaps portrait and landscape), centred on the page or image. It applies to the
-        <em>selected file</em> only, and isn't saved: the next time the page is opened everything starts on <em>Auto</em>.</li>
-  </ul>
-  <h3>Add bleed &amp; trim marks</h3>
-  <ul>
-    <li>Makes a PDF the size of trim + bleed + room for the marks, with TrimBox and BleedBox set. Page content, fonts
-        and images are copied unchanged, not rasterised. Output intent, metadata and layers are carried over.</li>
-    <li>When a PDF has a real TrimBox and enough of its own artwork beyond it on all four sides, that artwork is used
-        as the bleed. Otherwise the bleed is made from the edge of the artwork: <strong>Mirror</strong> reflects the
-        edge outward (best for photos and textures; text close to the edge is mirrored too), <strong>Stretch edge</strong>
-        stretches a thin sliver across the bleed (best for flat colour).</li>
-    <li>Anything outside the trim that isn't used as bleed, such as old crop marks, is replaced.</li>
-    <li>Trim marks are drawn in registration colour outside the bleed.</li>
-    <li>PDF/X and PDF/A files keep their claim, with a note to re-verify in Acrobat Preflight.</li>
-    <li>Password-protected or damaged PDFs are refused, as are arithmetic-coded and 12-bit JPEGs.</li>
-    <li>Changing a setting re-processes the loaded files. A setting that isn't valid is outlined in red and nothing is
-        processed until it's fixed.</li>
-  </ul>
-  <p class="hint">Build 18d5f97, 2026-10-12</p>
-  <p><kbd>F1</kbd> or <kbd>?</kbd> opens this help. <button id="helpClose">Close</button></p>
+  <p><strong>Guide lines</strong> are only on screen, never in the file:
+     <span style="color:var(--trim)">pink</span> is the cut line,
+     <span style="color:var(--bleedline)">blue dashed</span> is where the artwork should reach,
+     <span style="color:var(--safe)">green dashed</span> is the safe area: text and logos outside it may get cut.</p>
+  <p>Colours on screen are approximate. Don't judge colour from the preview.</p>
+  <p><kbd>←</kbd> <kbd>→</kbd> turn pages · <kbd>+</kbd> <kbd>−</kbd> zoom · <kbd>0</kbd> fit · <kbd>F1</kbd> this help</p>
+  <details>
+    <summary>For prepress</summary>
+    <ul>
+      <li>Size comes from the PDF's TrimBox (one equal to the page counts as none), else crop marks found on the page
+          when they're unambiguous, else the page size. A size chosen by hand is centred and applies to that file only.</li>
+      <li>The bleed check measures artwork beyond the trim on the tightest side against the bleed setting. Only a real
+          TrimBox counts as "has bleed"; with crop marks or a chosen size it asks for a visual check.</li>
+      <li>Output: trim + bleed + room for marks, TrimBox and BleedBox set. Page content, fonts and images are copied
+          unchanged, not rasterised. Output intent, metadata and layers carry over; PDF/X and PDF/A claims are kept.</li>
+      <li>Bleed uses the file's own when a real TrimBox has enough on all sides; otherwise it is mirrored from the edge
+          (or a stretched edge sliver). Anything else outside the trim, such as old marks, is replaced.</li>
+      <li>Marks are registration colour, outside the bleed. <em>Hide on-screen seams</em> covers the outer 0.26 mm of
+          the trim to hide viewer hairlines.</li>
+      <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
+      <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
+    </ul>
+    <p>Build 838bd4b-dirty, 2026-10-12</p>
+  </details>
+  <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
 
 <script>!function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"function"==typeof define&&define.amd?define(["exports"],e):e((t=t||self).PDFLib={})}(this,(function(t){"use strict";
@@ -1511,10 +1533,7 @@
     if (moved) $('markHint').textContent = `Marks are drawn at the bleed edge (${bl} mm) so they stay off the artwork.`;
     const set = trimSet();
     $('trimRow').style.display = $('presetRow').style.display = set ? '' : 'none';
-    $('trimHint').textContent = !selected ? 'Add a file, then set its finish size here if Auto gets it wrong.'
-      : `For ${selected.file.name} only. ` + (set
-        ? 'Centred on the page or image; anything outside it is cut off.'
-        : 'Uses the PDF\'s TrimBox, else crop marks found on the page, else the page size.');
+    $('trimHint').textContent = set ? 'Centred on the artwork. Anything outside it is cut off.' : 'Uses the size found in the file.';
   }
 
   // ---- files ----
@@ -1534,7 +1553,7 @@
       const entry = { file, kind, trim: { mode: 'auto' }, run: 0, urlRun: 0 };
       entry.el = document.createElement('div');
       entry.el.className = 'item';
-      entry.el.innerHTML = '<span class="name"></span><button class="rm" title="Remove">✕</button><span class="meta"></span>';
+      entry.el.innerHTML = '<span class="flag"></span><span class="name"></span><button class="rm" title="Remove">✕</button>';
       entry.el.querySelector('.name').textContent = file.name;
       entry.el.querySelector('.name').title = file.name;
       entry.el.querySelector('button.rm').onclick = (e) => { e.stopPropagation(); remove(entry); };
@@ -1562,10 +1581,8 @@
 
   // Runs the bleed engine: it works out the trim (which the checks and views need) and makes the print-ready PDF.
   async function process(entry) {
-    const meta = entry.el.querySelector('.meta');
-    meta.className = 'meta';
-    const done = () => { entry.busy = false; if (selected === entry) refresh(); };
-    if (!entry.kind) { meta.textContent = 'Not a PDF, JPG or PNG'; meta.classList.add('err'); entry.error = new Error('Not a PDF, JPG or PNG.'); return done(); }
+    const done = () => { entry.busy = false; showFlag(entry); if (selected === entry) refresh(); };
+    if (!entry.kind) { entry.error = new Error('Only PDF, JPG and PNG files can be checked.'); return done(); }
     const run = ++entry.run; // a newer run makes this one stale
     entry.busy = true;
     const opts = readOpts(entry);
@@ -1578,11 +1595,9 @@
     if (!Object.values(rules).every(Boolean)) {
       clear(); entry.pages = null; entry.warnings = [];
       const own = Object.entries(rules).every(([id, good]) => good || id === 'trimW' || id === 'trimH');
-      entry.error = new Error(own ? "Fix this file's finish size." : 'Fix the setting outlined in red.');
-      meta.textContent = entry.error.message; meta.classList.add('err');
+      entry.error = new Error(own ? 'Enter a width and height for the size.' : 'Fix the setting outlined in red under Advanced settings.');
       return done();
     }
-    meta.textContent = 'Checking…';
     try {
       const bytes = new Uint8Array(await entry.file.arrayBuffer());
       if (run !== entry.run) return;
@@ -1596,15 +1611,11 @@
       entry.pages = res.pages;
       entry.warnings = res.warnings;
       entry.error = null;
-      const p = res.pages[0];
-      meta.textContent = `${fmt(p.wMm)} × ${fmt(p.hMm)} mm` + (res.pages.length > 1 ? ` · ${res.pages.length} pages` : '');
     } catch (err) {
       if (run !== entry.run) return;
       console.error(err);
       clear(); entry.pages = null; entry.warnings = [];
       entry.error = err;
-      meta.textContent = 'Can\'t add bleed: ' + (err.message || err);
-      meta.classList.add('err');
     }
     done();
   }
@@ -1615,6 +1626,7 @@
     frame = 0; zoom = null;
     if (view === 'print' || view === 'booklet') setView('supplied');
     entryToPanel(); syncUi(); checkOpts();
+    $('trimPanel').hidden = !entry || entry.trim.mode !== 'set';
     refresh();
   }
   function remove(entry) {
@@ -1632,8 +1644,6 @@
     for (const f of list) {
       if (!f.kind) continue;
       f.run++; f.busy = true;
-      const meta = f.el.querySelector('.meta');
-      meta.className = 'meta'; meta.textContent = 'Updating…';
     }
     updateAction();
   }
@@ -1648,116 +1658,121 @@
     return hit ? `${hit[0]} ${w < h ? 'portrait' : 'landscape'}` : null;
   }
   const pageCount = (e) => (e.pages ? e.pages.length : e.doc ? e.doc.numPages : e.bitmap ? 1 : 0);
+  const saved = (e) => ready(e) && e.savedRun === e.run;
 
-  // Saddle stitch: every folded sheet makes 4 pages.
+  // Stapled (saddle-stitched) booklets: every folded sheet makes 4 pages.
   function pagesCheck(n) {
-    if (n <= 2) return { level: 'info', title: n === 1 ? '1 page' : '2 pages', text: n === 1 ? 'Single-sided.' : 'Front and back of one sheet.' };
-    const title = `${n} pages`;
-    if (n % 4) {
+    const c = { label: 'Pages', level: 'ok', title: n === 1 ? '1 page' : `${n} pages`, text: '' };
+    if (n === 2) c.text = 'Front and back.';
+    else if (n > 2 && n % 4) {
       const up = Math.ceil(n / 4) * 4, down = up - 4;
-      return { level: 'warn', title, text: `Won't saddle stitch: the page count has to be a multiple of 4. ` +
-        `Needs ${up - n} more page${up - n > 1 ? 's' : ''} (blank or new) to make ${up}` +
-        (down >= 4 ? `, or ${n - down} fewer to make ${down}.` : '.') };
-    }
-    if (n === 4) return { level: 'ok', title, text: 'One folded sheet (4 pages), no stitching needed.' };
-    if (n > 64) return { level: 'warn', title, text: 'A multiple of 4, but may be too thick to saddle stitch. Check with production.' };
-    return { level: 'ok', title, text: `Fine for saddle stitch (multiple of 4): cover plus ${n - 4} inside pages.` };
+      c.level = 'warn';
+      c.text = `A stapled booklet needs ${down >= 4 ? `${down} or ${up}` : up} pages: ` +
+        (down >= 4 ? `remove ${n - down} or add ${up - n}.` : `add ${up - n}.`);
+    } else if (n > 64) { c.level = 'warn'; c.text = 'May be too thick to staple. Ask production.'; }
+    else if (n > 2) c.text = 'Right for a stapled booklet.';
+    return c;
   }
 
+  // Each check: { label, level: 'ok' | 'warn' | 'bad' | 'info', title, text, change (true = offer to change the size) }.
   function checksFor(e) {
     const out = [];
-    if (e.loadError) out.push({ level: 'bad', title: 'No preview', text: e.loadError });
+    if (e.loadError) out.push({ label: 'Problem', level: 'bad', title: 'Can\'t open this file', text: e.loadError });
     if (!e.pages) {
-      if (e.error) out.push({ level: 'bad', title: 'Can\'t add bleed', text: e.error.message || String(e.error) });
-      else out.push({ level: 'info', title: 'Checking…', text: '' });
+      if (e.error && !e.busy) out.push({ label: 'Problem', level: 'bad', title: 'Can\'t use this file', text: e.error.message || String(e.error), change: /width and height/.test(e.error.message || '') });
       const n = pageCount(e);
-      if (n) out.push(pagesCheck(n));
+      if (n && e.error) out.push(pagesCheck(n));
       return out;
     }
     const p = e.pages[0], need = e.opts.bleedMm;
+    const mm = `${fmt(p.wMm)} × ${fmt(p.hMm)} mm`, name = sizeName(p.wMm, p.hMm);
     const mixed = e.pages.some((q) => Math.abs(q.wMm - p.wMm) > 0.5 || Math.abs(q.hMm - p.hMm) > 0.5);
-    const from = { trimbox: 'From the PDF\'s TrimBox.', marks: 'From crop marks found on the page.', set: 'Set by hand.',
-      page: e.kind === 'pdf' ? 'The page size: the file has no trim set.' : 'The image size.' }[p.trimFrom];
-    const name = sizeName(p.wMm, p.hMm);
     const guess = p.trimFrom === 'page' && AddBleed.looksLikeBleed(p.wMm, p.hMm);
-    out.push({
-      level: mixed || guess ? 'warn' : p.trimFrom === 'page' ? 'info' : 'ok',
-      title: `Finish size ${fmt(p.wMm)} × ${fmt(p.hMm)} mm` + (name ? ` (${name})` : ''),
-      text: from + (guess ? ` Looks like ${guess} already: set the finish size below.` : '') + (mixed ? ' Pages are not all the same size.' : ''),
-    });
+    out.push({ label: 'Size', level: mixed || guess ? 'warn' : 'ok', title: name || mm, change: true,
+      text: guess ? `${mm}. Looks like ${guess}: choose the right size.` : mixed ? 'Pages are different sizes.' : name ? mm : '' });
 
-    const beyond = Math.min(...e.pages.map((q) => q.beyondMm));
+    const beyond = Math.min(...e.pages.map((q) => q.beyondMm)), has = fmt(Math.floor(beyond * 10) / 10);
     const real = p.trimFrom === 'trimbox'; // only a TrimBox says the area beyond it is meant as bleed
-    let bleed;
-    if (need === 0) bleed = { level: 'info', title: 'Bleed not checked', text: 'Bleed is set to 0 mm.' };
-    else if (beyond >= need - 0.01) bleed = real
-      ? { level: 'ok', title: `Has bleed (${fmt(Math.floor(beyond * 10) / 10)} mm)`, text: `At least ${fmt(need)} mm on every side.` }
-      : { level: 'info', title: `${fmt(Math.floor(beyond * 10) / 10)} mm of page beyond the trim`, text: 'Check in the preview that the artwork runs out to the dashed bleed line.' };
-    else if (beyond > 0.1) bleed = { level: 'warn', title: `Not enough bleed (${fmt(Math.floor(beyond * 10) / 10)} mm)`, text: `Needs ${fmt(need)} mm on every side. Add bleed & trim marks will make it up from the artwork edge.` };
-    else bleed = { level: 'warn', title: 'No bleed', text: `Needs ${fmt(need)} mm on every side. Add bleed & trim marks will make it from the artwork edge.` };
+    const bleed = { label: 'Bleed', level: 'ok', title: 'Has bleed', text: '' };
+    if (need === 0) Object.assign(bleed, { level: 'info', title: 'Not checked', text: 'Bleed is set to 0 mm.' });
+    else if (beyond >= need - 0.01) { if (!real) Object.assign(bleed, { level: 'info', title: 'Check the edges', text: 'Artwork should reach the blue dashed line.' }); }
+    else if (saved(e)) Object.assign(bleed, { title: 'Bleed added', text: 'In the print-ready file.' });
+    else Object.assign(bleed, { level: 'warn', title: beyond > 0.1 ? `Not enough bleed (${has} of ${fmt(need)} mm)` : 'No bleed', text: 'Step 3 adds it.' });
     out.push(bleed);
 
     out.push(pagesCheck(e.pages.length));
     return out;
   }
+  // Worst level of a file's checks, for the banner and the dot in the file list.
+  function verdictOf(e, checks) {
+    if (checks.some((c) => c.level === 'bad')) return { level: 'bad', text: 'Problem with this file' };
+    if (!e.pages) return { level: '', text: 'Checking…' };
+    const n = checks.filter((c) => c.level === 'warn').length;
+    return n ? { level: 'warn', text: `${n} issue${n > 1 ? 's' : ''} found` } : { level: 'ok', text: 'No issues found' };
+  }
+
+  // The dot beside each file in the list.
+  function showFlag(f) { f.el.querySelector('.flag').className = 'flag ' + verdictOf(f, checksFor(f)).level; }
 
   function showChecks() {
-    const e = selected, ul = $('checks');
+    const e = selected, ul = $('checks'), notes = $('notes'), banner = $('verdict');
     ul.replaceChildren();
-    const notes = $('notes');
     notes.style.display = 'none';
-    if (!e) {
-      const li = document.createElement('li');
-      li.innerHTML = '<span class="dot">i</span><div><span class="t">Add artwork to check its size, bleed and page count.</span></div>';
-      ul.appendChild(li);
-      return;
-    }
-    for (const c of checksFor(e)) {
+    banner.textContent = ''; banner.className = '';
+    files.forEach(showFlag);
+    if (!e) return;
+    const checks = checksFor(e), v = verdictOf(e, checks);
+    banner.className = v.level;
+    banner.textContent = ({ ok: '✓ ', warn: '⚠ ', bad: '✕ ' }[v.level] || '') + v.text;
+    for (const c of checks) {
       const li = document.createElement('li');
       li.className = c.level;
-      li.innerHTML = '<span class="dot"></span><div><b></b><span class="t"></span></div>';
-      li.querySelector('.dot').textContent = { ok: '✓', warn: '!', bad: '✕', info: 'i' }[c.level];
+      li.innerHTML = '<span class="dot"></span><div><span class="label"></span><b></b><span class="t"></span></div>';
+      li.querySelector('.dot').textContent = { ok: '✓', warn: '!', bad: '✕', info: '?' }[c.level];
+      li.querySelector('.label').textContent = c.label;
       li.querySelector('b').textContent = c.title;
       li.querySelector('.t').textContent = c.text;
+      if (c.change) {
+        const b = document.createElement('button');
+        b.className = 'link'; b.textContent = 'Change';
+        b.onclick = () => { $('trimPanel').hidden = !$('trimPanel').hidden; };
+        li.appendChild(b);
+      }
       ul.appendChild(li);
     }
     const w = e.warnings || [];
     if (w.length) {
       notes.style.display = '';
-      notes.querySelector('summary').textContent = `${w.length} note${w.length > 1 ? 's' : ''} about this file`;
+      notes.querySelector('summary').textContent = `Technical notes (${w.length})`;
       notes.querySelector('ul').replaceChildren(...w.map((t) => { const li = document.createElement('li'); li.textContent = t; return li; }));
     }
   }
 
-  // Header: finish size of the selected file (and the size with bleed).
-  function showTrim() {
-    const el = $('trimInfo'), e = selected;
-    el.textContent = '';
-    if (!e) return;
-    el.title = e.file.name;
-    const strong = document.createElement('strong'), rest = document.createElement('span');
-    if (e.pages) {
-      const p = e.pages[0], b = 2 * e.opts.bleedMm;
-      strong.textContent = `${fmt(p.wMm)} × ${fmt(p.hMm)} mm`;
-      rest.textContent = `· with bleed ${fmt(p.wMm + b)} × ${fmt(p.hMm + b)} mm · ${e.file.name}`;
-    } else rest.textContent = e.file.name;
-    el.append(strong, rest);
-  }
-
   function updateAction() {
-    const e = selected, go = $('go');
-    go.disabled = !ready(e);
-    $('goHint').textContent = !e ? 'Add artwork first.'
-      : ready(e) ? `Saves ${outName(e.file.name)} and shows it under Print-ready.`
-      : e.error && !e.busy ? (e.error.message || String(e.error))
-      : 'Getting the file ready…';
+    const e = selected, hint = $('goHint');
+    $('go').disabled = !ready(e);
+    hint.className = 'hint' + (saved(e) ? ' saved' : '');
+    hint.textContent = !e ? ''
+      : saved(e) ? `✓ Saved ${outName(e.file.name)}`
+      : ready(e) ? 'Saves a new PDF to send to production.'
+      : e.error && !e.busy ? 'Not available for this file.'
+      : 'Getting ready…';
+    $('addBtn').textContent = files.length ? 'Add another file' : 'Choose a file';
+    $('addBtn').className = files.length ? '' : 'big primary';
+    $('addBtn').style.width = '100%';
+    $('addHint').style.display = files.length ? 'none' : '';
+    $('step1').classList.toggle('done', !!e);
+    $('step2').classList.toggle('off', !e);
+    $('step2').classList.toggle('done', !!(e && e.pages));
+    $('step3').classList.toggle('off', !e);
+    $('step3').classList.toggle('done', saved(e));
     document.querySelector('input[name=view][value=print]').disabled = !ready(e);
     document.querySelector('input[name=view][value=booklet]').disabled = !e || pageCount(e) < 3;
     document.querySelector('input[name=view][value=trimmed]').disabled = !e;
   }
 
   function refresh() {
-    showTrim(); showChecks(); updateAction();
+    showChecks(); updateAction();
     if (view === 'print' && !ready(selected)) setView('supplied');
     draw();
   }
@@ -1831,13 +1846,16 @@
     $('prev').disabled = $('next').disabled = true;
     $('guideBox').style.visibility = view === 'print' ? 'hidden' : '';
     $('guideKey').style.display = view === 'supplied' ? '' : 'none';
+    $('viewHint').textContent = !e ? '' : { supplied: 'The file as it was sent.', trimmed: 'What the customer gets after cutting.',
+      booklet: 'Pages side by side, as the reader sees them.', print: 'The new file, with bleed and trim marks.' }[view];
     if (!e) {
-      const m = message('<strong>Drop artwork here</strong>PDF, JPG or PNG, or click to choose files');
+      const m = message('<strong>Drop artwork here</strong>or click to choose a PDF, JPG or PNG' +
+        '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check it</li><li><i>3</i>Make it print-ready</li></ol>', 'empty welcome');
       m.onclick = () => $('file').click();
       return stage.replaceChildren(m);
     }
     if (e.loadError) return stage.replaceChildren(message('<strong>No preview</strong>'));
-    if (!e.doc && !e.bitmap && view !== 'print') { if (!e.kind) return stage.replaceChildren(message('<strong>Not a PDF, JPG or PNG</strong>')); return stage.replaceChildren(message('Loading…')); }
+    if (!e.doc && !e.bitmap && view !== 'print') { if (!e.kind) return stage.replaceChildren(message('<strong>No preview</strong>')); return stage.replaceChildren(message('Loading…')); }
     try {
       const all = frames(e);
       frame = Math.max(0, Math.min(frame, all.length - 1));
@@ -1873,7 +1891,7 @@
         sheet.style.cssText = `width:${b.w * s}px;height:${b.h * s}px`;
         if (!g) {
           sheet.classList.add('blank');
-          sheet.textContent = 'Blank page needed';
+          sheet.textContent = 'Missing page';
         } else {
           const full = await g.paint(ppp);
           if (stale()) return;
@@ -1924,8 +1942,9 @@
   $('go').onclick = () => {
     if (!ready(selected)) return;
     download(selected);
+    selected.savedRun = selected.run;
     setView('print'); zoom = null;
-    draw();
+    refresh();
   };
 
   // Edits re-run after a short pause. A finish-size edit re-runs only the selected file;
