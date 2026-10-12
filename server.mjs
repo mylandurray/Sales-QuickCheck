@@ -18,6 +18,7 @@ export function createApp({ jobsDir, page }) {
     res.writeHead(code, { 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
   };
+  const saving = new Set(); // files being written right now, so two uploads of one name can't both think it's new
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -39,24 +40,31 @@ export function createApp({ jobsDir, page }) {
         const files = await readdir(dir).catch(missing);
         return send(res, 200, { exists: !!files, files: (files || []).filter((n) => !n.startsWith('.')) });
       }
-      // One file into the job folder, which is made if it isn't there. ?replace=1 allows overwriting.
+      // One file into the job folder, which is made if it isn't there. Overwriting needs ?replace=1, which the
+      // page only sends for a file the user has agreed to replace.
       if (req.method === 'PUT' && parts.length === 5 && parts[3] === 'files') {
         const name = parts[4];
         if (!okName(name)) return send(res, 400, { error: 'That file name can\'t be saved.' });
         await mkdir(dir).catch((err) => { if (err.code !== 'EEXIST') throw err; });
-        const dest = path.join(dir, name);
-        if (!url.searchParams.has('replace') && await stat(dest).catch(missing)) {
+        const dest = path.join(dir, name), key = dest.toLowerCase();
+        const taken = () => {
           req.resume();
-          return send(res, 409, { error: `${name} is already in job ${parts[2]}.` });
-        }
+          send(res, 409, { error: `${name} is already in job ${parts[2]}. Save again to choose whether to replace it.` });
+        };
+        const replace = url.searchParams.has('replace');
+        if (!replace && saving.has(key)) return taken();
+        saving.add(key);
         // Written beside the target and renamed, so a dropped upload never leaves half a PDF under the real name.
         const tmp = path.join(dir, `.${name}.${process.pid}.${Date.now()}.part`);
         try {
+          if (!replace && await stat(dest).catch(missing)) return taken();
           await pipeline(req, createWriteStream(tmp));
           await rename(tmp, dest);
         } catch (err) {
           await rm(tmp, { force: true });
           throw err;
+        } finally {
+          saving.delete(key);
         }
         console.log(`${new Date().toISOString()}  ${parts[2]}/${name}`);
         return send(res, 201, { ok: true });

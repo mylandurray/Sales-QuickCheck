@@ -44,6 +44,16 @@ test('only replaces a file when asked to', async (t) => {
   assert.strictEqual(fs.readFileSync(path.join(jobsDir, '7', 'a.pdf'), 'utf8'), 'new');
 });
 
+test('two uploads of the same new file: one wins, the other is told', async (t) => {
+  const { url, jobsDir } = await start(t);
+  const big = (c) => c.repeat(4 << 20);
+  const res = await Promise.all([put(url, 'api/jobs/9/files/a.pdf', big('a')), put(url, 'api/jobs/9/files/a.pdf', big('b'))]);
+  assert.deepStrictEqual(res.map((r) => r.status).sort(), [201, 409]);
+  const kept = fs.readFileSync(path.join(jobsDir, '9', 'a.pdf'), 'utf8');
+  assert.strictEqual(kept, big(res[0].status === 201 ? 'a' : 'b'));
+  assert.deepStrictEqual(fs.readdirSync(path.join(jobsDir, '9')), ['a.pdf']);
+});
+
 test('refuses names that would leave the jobs folder', async (t) => {
   const { url, root } = await start(t);
   for (const p of ['api/jobs/..%2F..%2Fx/files/a.pdf', 'api/jobs/1/files/..%5Ca.pdf', 'api/jobs/1/files/.hidden', 'api/jobs/a%3Ab/files/a.pdf'])
