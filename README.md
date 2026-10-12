@@ -10,7 +10,7 @@ Drop in a PDF, JPG or PNG and you get:
 - **Booklet** view: trimmed pages as reader's spreads, with any pages a booklet is short of shown as blanks.
 - **Checks**: finish size (and where it came from), whether there's enough bleed, and whether the page count
   works for saddle stitch (a multiple of 4).
-- **Add bleed & trim marks**: one button that saves `name_bleed.pdf` and shows it in the preview.
+- **Fix**: a button on the Bleed check that adds bleed and trim marks, saves `name_bleed.pdf` and shows it in the preview.
   Stays vector; page content, fonts and images are copied unchanged.
 
 It runs entirely in the browser. Files never leave the PC, and no install or internet is needed.
