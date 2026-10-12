@@ -365,7 +365,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build e7669b5-dirty, 2026-10-12</p>
+    <p>Build b969bf7, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -1814,7 +1814,9 @@
     $('step2').classList.toggle('done', !!(e && e.pages));
     const n = jobFiles().length;
     $('step3').classList.toggle('off', !n);
-    $('step3').classList.toggle('done', n > 0 && jobFiles().every((f) => f.savedTo));
+    const allSaved = n > 0 && jobFiles().every((f) => f.savedTo);
+    $('step3').classList.toggle('done', allSaved);
+    if (!allSaved) $('saveHint').textContent = ''; // the last save no longer covers what's in the list
     $('saveBtn').disabled = !n;
     $('saveBtn').textContent = `Save job${n > 1 ? 's' : ''} to Print Server`;
     document.querySelector('input[name=view][value=booklet]').disabled = !e || pageCount(e) < 3;
