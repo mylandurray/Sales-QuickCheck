@@ -618,6 +618,7 @@
    * kind: 'pdf' | 'png' | 'jpg'
    * Returns { bytes, pages: [{wMm, hMm, srcTrim (PDF only: [x0,y0,x1,y1] in source page space),
    *           trimFrom: 'trimbox'|'marks'|'set'|'page', beyondMm (artwork area beyond the trim on its tightest side),
+   *           marginMm (room around the trim in the output, for bleed and marks),
    *           srcSizeMm (images only: [w, h] as placed)}], warnings: [string] }
    */
   async function addBleed(PDFLib, srcBytes, kind, opts) {
@@ -1032,7 +1033,7 @@
       page.setTrimBox(ox, oy, W, H);
       page.setBleedBox(ox - b, oy - b, W + 2 * b, H + 2 * b);
       info.push({ wMm: W / MM, hMm: H / MM, srcTrim: s.srcTrim, trimFrom: s.trimFrom, beyondMm: s.beyond / MM,
-        srcSizeMm: s.srcSize && s.srcSize.map((v) => v / MM) });
+        marginMm: margin / MM, srcSizeMm: s.srcSize && s.srcSize.map((v) => v / MM) });
     }
 
     function addColorSpace(node, ref) {
