@@ -364,7 +364,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build f948e2b, 2026-10-12</p>
+    <p>Build 4d5384c, 2026-10-12</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -1006,6 +1006,7 @@
    * kind: 'pdf' | 'png' | 'jpg'
    * Returns { bytes, pages: [{wMm, hMm, srcTrim (PDF only: [x0,y0,x1,y1] in source page space),
    *           trimFrom: 'trimbox'|'marks'|'set'|'page', beyondMm (artwork area beyond the trim on its tightest side),
+   *           marginMm (room around the trim in the output, for bleed and marks),
    *           srcSizeMm (images only: [w, h] as placed)}], warnings: [string] }
    */
   async function addBleed(PDFLib, srcBytes, kind, opts) {
@@ -1420,7 +1421,7 @@
       page.setTrimBox(ox, oy, W, H);
       page.setBleedBox(ox - b, oy - b, W + 2 * b, H + 2 * b);
       info.push({ wMm: W / MM, hMm: H / MM, srcTrim: s.srcTrim, trimFrom: s.trimFrom, beyondMm: s.beyond / MM,
-        srcSizeMm: s.srcSize && s.srcSize.map((v) => v / MM) });
+        marginMm: margin / MM, srcSizeMm: s.srcSize && s.srcSize.map((v) => v / MM) });
     }
 
     function addColorSpace(node, ref) {
@@ -1862,30 +1863,40 @@
   }
   // One page of the selected file, in pt with the origin top left: its size, where the trim is, and a painter.
   async function geom(e, i) {
+    const info = e.pages && e.pages[Math.min(i, e.pages.length - 1)];
+    const g = await sentGeom(e, i, info);
+    // Fit-to-window size: the trim plus the widest margin of the file as sent and as fixed, so the
+    // artwork stays the same size on screen when Fix or Undo is pressed.
+    const t = g.trim, pad = Math.max(info && info.marginMm ? info.marginMm * MM : 0, t.x, t.y, g.w - t.x - t.w, g.h - t.y - t.h);
+    g.fit = { w: t.w + 2 * pad, h: t.h + 2 * pad };
     // The Original view shows the fixed PDF once Fix is pressed; the other views cut to the trim, where it's the same.
     const fixed = view === 'supplied' ? fixedDoc(e) : null;
-    const doc = fixed || e.doc;
-    const info = e.pages && e.pages[Math.min(i, e.pages.length - 1)];
-    if (doc) {
-      const page = await doc.getPage(i + 1);
+    if (!fixed) return g;
+    const page = await fixed.getPage(i + 1);
+    const vp = page.getViewport({ scale: 1 });
+    // The fixed page is the trim, upright, with the same margin (bleed and marks) on every side.
+    return { w: vp.width, h: vp.height, fit: g.fit, paint: pdfPaint(page),
+      trim: { x: (vp.width - t.w) / 2, y: (vp.height - t.h) / 2, w: t.w, h: t.h } };
+  }
+  const pdfPaint = (page) => async (ppp) => {
+    const v = page.getViewport({ scale: ppp });
+    const c = document.createElement('canvas');
+    c.width = Math.round(v.width); c.height = Math.round(v.height);
+    await page.render({ canvas: c, viewport: v }).promise;
+    return c;
+  };
+  // The same for the file as it was sent.
+  async function sentGeom(e, i, info) {
+    if (e.doc) {
+      const page = await e.doc.getPage(i + 1);
       const vp = page.getViewport({ scale: 1 });
       let trim = { x: 0, y: 0, w: vp.width, h: vp.height };
-      if (fixed) {
-        // The fixed page is the trim, upright, with the same margin (bleed and marks) on every side.
-        const w = info.wMm * MM, h = info.hMm * MM;
-        trim = { x: (vp.width - w) / 2, y: (vp.height - h) / 2, w, h };
-      } else if (info && info.srcTrim) {
+      if (info && info.srcTrim) {
         const t = info.srcTrim;
         const [a, b] = vp.convertToViewportPoint(t[0], t[1]), [c, d] = vp.convertToViewportPoint(t[2], t[3]);
         trim = { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) };
       }
-      return { w: vp.width, h: vp.height, trim, paint: async (ppp) => {
-        const v = page.getViewport({ scale: ppp });
-        const c = document.createElement('canvas');
-        c.width = Math.round(v.width); c.height = Math.round(v.height);
-        await page.render({ canvas: c, viewport: v }).promise;
-        return c;
-      } };
+      return { w: vp.width, h: vp.height, trim, paint: pdfPaint(page) };
     }
     const bmp = e.bitmap;
     const [w, h] = info && info.srcSizeMm ? info.srcSizeMm.map((v) => v * MM) : [bmp.width * 72 / 300, bmp.height * 72 / 300];
@@ -1951,7 +1962,9 @@
       const boxes = geoms.map((g) => { const q = g || ref; return whole ? { x: 0, y: 0, w: q.w, h: q.h } : q.trim; });
       const W = boxes.reduce((a, b) => a + b.w, 0), H = Math.max(...boxes.map((b) => b.h));
       const gap = book ? 0 : GAP * (slots.length - 1); // front and back sit apart; booklet pages meet at the fold
-      const fit = Math.max(0.02, Math.min((stage.clientWidth - 56 - gap) / W, (stage.clientHeight - 56) / H));
+      const fits = geoms.map((g, k) => (whole ? (g || ref).fit : boxes[k]));
+      const fit = Math.max(0.02, Math.min((stage.clientWidth - 56 - gap) / fits.reduce((a, b) => a + b.w, 0),
+        (stage.clientHeight - 56) / Math.max(...fits.map((b) => b.h))));
       const s = zoom || fit;
       $('zoomLabel').textContent = Math.round(s / (96 / 72) * 100) + '%';
       // Canvas pixels per pt: sharp on this screen, but capped so a big zoom can't run out of memory.
