@@ -1048,8 +1048,8 @@
     // artwork stays the same size on screen when Fix or Undo is pressed.
     const t = g.trim, pad = Math.max(info && info.marginMm ? info.marginMm * MM : 0, t.x, t.y, g.w - t.x - t.w, g.h - t.y - t.h);
     g.fit = { w: t.w + 2 * pad, h: t.h + 2 * pad };
-    // The Original view shows the fixed PDF once Fix is pressed; the other views cut to the trim, where it's the same.
-    const fixed = view === 'supplied' ? fixedDoc(e) : null;
+    // Original and SRA3 views show the fixed PDF once Fix is pressed; Trimmed/Booklet cut to the trim where it's the same.
+    const fixed = (view === 'supplied' || view === 'sra3') ? fixedDoc(e) : null;
     if (!fixed) return g;
     const page = await fixed.getPage(i + 1);
     const vp = page.getViewport({ scale: 1 });
@@ -1156,9 +1156,9 @@
         const fit = Math.max(0.02, Math.min((stage.clientWidth - 64) / sheetW, (stage.clientHeight - 86) / sheetH));
         const s = zoom || fit;
         $('zoomLabel').textContent = Math.round(s / (96 / 72) * 100) + '%';
-        $('viewHint').textContent = `${layout.ups}-up on SRA3 (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated' : ''}) · 450 × 320 mm`;
+        $('viewHint').textContent = `${layout.ups}-up on SRA3 (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated' : ''})${fixedView ? ' · with added bleed' + (e.opts && e.opts.marks ? ' & trim marks' : '') : ''} · 450 × 320 mm`;
 
-        const g = await sentGeom(e, pageIdx, info);
+        const g = await geom(e, pageIdx);
         if (stale()) return;
         const blPt = layout.bleed * MM;
         // Render one artwork tile (trim + bleed) at crisp resolution
@@ -1204,6 +1204,47 @@
             if (blPt > 0) sheet.appendChild(guide('bleed', cx, cy, cellW, cellH, s));
             sheet.appendChild(guide('trim', cx + blPt, cy + blPt, layout.trimW * MM, layout.trimH * MM, s));
           }
+        }
+        // When Fix is active with trim marks on, draw outer imposition crop marks on the SRA3 sheet.
+        if (fixedView && e.opts && e.opts.marks) {
+          const markOff = Math.max(e.opts.markOffsetMm || 0, layout.bleed) * MM;
+          const markLen = (e.opts.markLenMm || 5) * MM;
+          const lw = Math.max(1, (e.opts.markWeightPt || 0.25) * ppp);
+          const xs = [], ys = [];
+          for (let col = 0; col < layout.cols; col++) {
+            const tx = ox + col * cellW + blPt;
+            xs.push(tx, tx + layout.trimW * MM);
+          }
+          for (let r = 0; r < layout.rows; r++) {
+            const ty = oy + r * cellH + blPt;
+            ys.push(ty, ty + layout.trimH * MM);
+          }
+          const topTrim = oy + blPt, botTrim = oy + totalH - blPt;
+          const leftTrim = ox + blPt, rightTrim = ox + totalW - blPt;
+          ctx.save();
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          for (const x of xs) {
+            const px = x * ppp;
+            // Top mark
+            ctx.moveTo(px, Math.max(0, (topTrim - markOff - markLen) * ppp));
+            ctx.lineTo(px, Math.max(0, (topTrim - markOff) * ppp));
+            // Bottom mark
+            ctx.moveTo(px, Math.min(c.height, (botTrim + markOff) * ppp));
+            ctx.lineTo(px, Math.min(c.height, (botTrim + markOff + markLen) * ppp));
+          }
+          for (const y of ys) {
+            const py = y * ppp;
+            // Left mark
+            ctx.moveTo(Math.max(0, (leftTrim - markOff - markLen) * ppp), py);
+            ctx.lineTo(Math.max(0, (leftTrim - markOff) * ppp), py);
+            // Right mark
+            ctx.moveTo(Math.min(c.width, (rightTrim + markOff) * ppp), py);
+            ctx.lineTo(Math.min(c.width, (rightTrim + markOff + markLen) * ppp), py);
+          }
+          ctx.stroke();
+          ctx.restore();
         }
         // Subtle dashed press margin box (5 mm)
         const mPt = layout.margin * MM;
