@@ -107,32 +107,6 @@ test('Unembedded standard font is flagged', async () => {
   assert.deepEqual(res.fonts.unembedded[0].pages, [1]);
 });
 
-test('Effective image resolution via pdf.js flags low-res and passes 300 ppi', async () => {
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([300, 300]);
-  const pngBytes = png({ width: 100, height: 100 });
-  const img = await doc.embedPng(pngBytes);
-  // Placed at 100x100 pt -> 72 ppi (red)
-  page.drawImage(img, { x: 20, y: 20, width: 100, height: 100 });
-  // Placed at 24x24 pt -> 300 ppi (ok)
-  page.drawImage(img, { x: 200, y: 200, width: 24, height: 24 });
-  const bytes = await doc.save();
-
-  const bleedRes = await AddBleed.addBleed(PDFLib, bytes, 'pdf', { bleedMm: 3, marks: false });
-  const pdfjsDoc = await openWithPdfjs(bytes);
-  try {
-    const res = await QuickPreflight.inspectPdf(PDFLib, bytes, bleedRes.pages, pdfjsDoc);
-    assert.equal(res.images.count, 2);
-    assert.equal(res.images.lowestPpi, 72);
-    assert.equal(res.images.lowRes.length, 1);
-    assert.equal(res.images.lowRes[0].ppi, 72);
-    assert.equal(res.images.lowRes[0].level, 'bad');
-    assert.ok(Array.isArray(res.images.lowRes[0].rect));
-  } finally {
-    await pdfjsDoc.loadingTask.destroy();
-  }
-});
-
 test('Safe zone flags text within 3 mm of trim and ignores text safely inside', async () => {
   const doc = await PDFDocument.create();
   const page = doc.addPage([200, 200]);
@@ -184,21 +158,14 @@ test('Hidden layers and annotations are detected', async () => {
   assert.deepEqual(res.annotations.pages, [1]);
 });
 
-test('inspectImage checks PNG/JPG resolution and colour mode', () => {
+test('inspectImage checks PNG/JPG colour mode', () => {
   const pngBytes = png({ width: 300, height: 300 });
-  // Placed at 100x100 mm -> ~76 ppi (red)
   const res = QuickPreflight.inspectImage(pngBytes, 'png', [{ wMm: 100, hMm: 100, srcSizeMm: [100, 100] }]);
   assert.equal(res.colour.mode, 'rgb');
-  assert.equal(res.images.lowestPpi, 76);
-  assert.equal(res.images.lowRes.length, 1);
-  assert.equal(res.images.lowRes[0].level, 'bad');
 
   const cmykJpg = jpg({ width: 1200, height: 1200, comps: 4 });
-  // Placed at 100x100 mm -> ~305 ppi (ok) and CMYK
   const res2 = QuickPreflight.inspectImage(cmykJpg, 'jpg', [{ wMm: 100, hMm: 100, srcSizeMm: [100, 100] }]);
   assert.equal(res2.colour.mode, 'cmyk');
-  assert.equal(res2.images.lowRes.length, 0);
-  assert.ok(res2.images.lowestPpi >= 300);
 });
 
 test('formatPages and buildSummary format clean output', () => {

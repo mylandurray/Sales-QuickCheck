@@ -12,7 +12,6 @@ Drop in a PDF, JPG or PNG and you get:
 - **Checks**:
   - **Finished size** (and where it came from, plus mixed page sizes or files that look like standard sizes plus bleed).
   - **Bleed**: whether there's enough bleed on all sides, with **Fix** to add bleed and trim marks.
-  - **Resolution**: effective image PPI at printed size (red under 150 ppi, amber under 200 ppi), clickable to highlight low-res images on the preview.
   - **Colour**: detects CMYK, RGB, mixed (CMYK + RGB), or greyscale, listing affected pages.
   - **Spot colours**: lists Pantone/ink spots and finishing/cut spots (e.g. `CutContour`, `SpotUV`, `White`, `Foil`) with colour swatches.
   - **Fonts**: flags unembedded fonts and Type 3 fonts.

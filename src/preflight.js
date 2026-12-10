@@ -8,10 +8,6 @@
   const PPI_TOL = 0.5;
 
   const DEFAULTS = {
-    minPpiFail: 150,
-    minPpiWarn: 200,
-    lineArtPpiFail: 600,
-    lineArtPpiWarn: 1200,
     safeZoneMm: 3,
     bleedMm: 3,
   };
@@ -595,17 +591,10 @@
       }
     }
 
-    // Optional pdfjs-dist pass: effective image PPI + safe-zone text proximity
-    let imageCount = 0;
-    let lowestPpi = null;
-    const lowRes = [];
+    // Optional pdfjs-dist pass: safe-zone text proximity
     const safeHits = [];
 
-    if (pdfjsDoc) {
-      const OPS = (pdfjsDoc._ops) || {
-        save: 10, restore: 11, transform: 12,
-        paintImageXObject: 85, paintInlineImageXObject: 86, paintImageXObjectRepeat: 88,
-      };
+    if (pdfjsDoc && cfg.safeZoneMm > 0) {
       const safePt = cfg.safeZoneMm * MM;
 
       for (let i = 0; i < pageCount; i++) {
@@ -613,86 +602,9 @@
         try { pjsPage = await pdfjsDoc.getPage(i + 1); } catch (e) { continue; }
 
         const pInfo = pagesInfo && pagesInfo[Math.min(i, pagesInfo.length - 1)];
-        const pageBox = pjsPage.view || [0, 0, 0, 0]; // [x0, y0, x1, y1]
-        const userUnit = pjsPage.userUnit || 1;
 
-        // 1) Effective image PPI from operator list
-        try {
-          const opList = await pjsPage.getOperatorList();
-          const fnArray = opList.fnArray;
-          const argsArray = opList.argsArray;
-          let ctm = [1, 0, 0, 1, 0, 0];
-          const stack = [];
-          const seenAtPage = new Set();
-
-          for (let k = 0; k < fnArray.length; k++) {
-            const fn = fnArray[k];
-            const a = argsArray[k];
-            if (fn === OPS.save) {
-              stack.push(ctm);
-            } else if (fn === OPS.restore) {
-              if (stack.length) ctm = stack.pop();
-            } else if (fn === OPS.transform && a && a.length === 6) {
-              ctm = mul(a, ctm);
-            } else if (fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject || fn === OPS.paintImageXObjectRepeat) {
-              let pxW = 0, pxH = 0, isLineArt = false;
-              if (fn === OPS.paintInlineImageXObject && a && a[0]) {
-                pxW = a[0].width || 0;
-                pxH = a[0].height || 0;
-              } else if (a) {
-                pxW = a[1] || 0;
-                pxH = a[2] || 0;
-                // Try matching against pdf-lib metadata for 1-bit line art detection
-                if (typeof a[0] === 'string') {
-                  const rawName = '/' + a[0].replace(/^img_p\d+_/, '');
-                  const meta = pageImageMeta[i] && pageImageMeta[i].get(rawName);
-                  if (meta && meta.bpc === 1) isLineArt = true;
-                }
-              }
-              // Skip 1x1 or 1xN gradient/spacer images
-              if (pxW <= 2 || pxH <= 2) continue;
-
-              const placedW = Math.hypot(ctm[0], ctm[1]) * userUnit;
-              const placedH = Math.hypot(ctm[2], ctm[3]) * userUnit;
-              if (placedW < 2 || placedH < 2) continue;
-
-              const r = unitSquareRect(ctm);
-              // Skip images completely outside the visible page box
-              if (r[2] < pageBox[0] || r[0] > pageBox[2] || r[3] < pageBox[1] || r[1] > pageBox[3]) continue;
-
-              const ppiX = (pxW / placedW) * 72;
-              const ppiY = (pxH / placedH) * 72;
-              const ppi = Math.round(Math.min(ppiX, ppiY));
-              if (!Number.isFinite(ppi) || ppi <= 0) continue;
-
-              imageCount++;
-              if (lowestPpi === null || ppi < lowestPpi) lowestPpi = ppi;
-
-              const failLim = isLineArt ? cfg.lineArtPpiFail : cfg.minPpiFail;
-              const warnLim = isLineArt ? cfg.lineArtPpiWarn : cfg.minPpiWarn;
-              if (ppi < warnLim - PPI_TOL) {
-                const key = `${Math.round(r[0])},${Math.round(r[1])},${Math.round(r[2])},${Math.round(r[3])},${ppi}`;
-                if (!seenAtPage.has(key)) {
-                  seenAtPage.add(key);
-                  lowRes.push({
-                    page: i,
-                    ppi,
-                    pxW,
-                    pxH,
-                    placedWMm: placedW / MM,
-                    placedHMm: placedH / MM,
-                    isLineArt,
-                    level: ppi < failLim - PPI_TOL ? 'bad' : 'warn',
-                    rect: r,
-                  });
-                }
-              }
-            }
-          }
-        } catch (e) { /* skip page op list failure */ }
-
-        // 2) Safe zone: text inside trim within safeZoneMm of any trim edge
-        if (safePt > 0 && pInfo && pInfo.srcTrim) {
+        // Safe zone: text inside trim within safeZoneMm of any trim edge
+        if (pInfo && pInfo.srcTrim) {
           try {
             const [tx0, ty0, tx1, ty1] = pInfo.srcTrim;
             const tc = await pjsPage.getTextContent();
@@ -737,13 +649,7 @@
           } catch (e) { /* skip text extraction failure */ }
         }
       }
-    } else {
-      // Without pdfjsDoc, still count images found via pdf-lib resources
-      for (const m of pageImageMeta) imageCount += m.size;
     }
-
-    // Sort lowRes worst PPI first
-    lowRes.sort((a, b) => a.ppi - b.ppi);
 
     // Finalise colour mode
     let mode = 'unknown';
@@ -790,11 +696,6 @@
         incomplete: colourIncomplete,
       },
       spots,
-      images: {
-        count: imageCount,
-        lowestPpi,
-        lowRes,
-      },
       fonts: {
         total: fontMap.size,
         unembedded,
@@ -845,28 +746,6 @@
       }
     }
 
-    const p0 = pagesInfo && pagesInfo[0];
-    const wMm = p0 ? (p0.srcSizeMm ? p0.srcSizeMm[0] : p0.wMm) : 0;
-    const hMm = p0 ? (p0.srcSizeMm ? p0.srcSizeMm[1] : p0.hMm) : 0;
-    let ppi = null;
-    const lowRes = [];
-    if (pxW > 0 && pxH > 0 && wMm > 0 && hMm > 0) {
-      ppi = Math.round(Math.min(pxW / (wMm / 25.4), pxH / (hMm / 25.4)));
-      if (ppi < cfg.minPpiWarn - PPI_TOL) {
-        lowRes.push({
-          page: 0,
-          ppi,
-          pxW,
-          pxH,
-          placedWMm: wMm,
-          placedHMm: hMm,
-          isLineArt: false,
-          level: ppi < cfg.minPpiFail - PPI_TOL ? 'bad' : 'warn',
-          rect: null,
-        });
-      }
-    }
-
     return {
       kind,
       pageCount: 1,
@@ -882,11 +761,6 @@
         incomplete: false,
       },
       spots: [],
-      images: {
-        count: 1,
-        lowestPpi: ppi,
-        lowRes,
-      },
       fonts: { total: 0, unembedded: [], type3: [] },
       safeZone: { mm: cfg.safeZoneMm, hits: [] },
       layers: { total: 0, hidden: [] },
