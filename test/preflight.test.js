@@ -313,3 +313,42 @@ test('detectRasterCropMarks finds baked-in corner crop marks and ignores unmarke
   assert.ok(Math.abs(inner.wMm - 148) < 0.8, `expected inner ~148 mm, got ${inner.wMm}`);
   assert.ok(Math.abs(inner.hMm - 210) < 0.8, `expected inner ~210 mm, got ${inner.hMm}`);
 });
+
+test('findCropMarks ignores 0% tint (white) knockout strokes beside real marks', async () => {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([251, 372]);
+  const ctx = doc.context;
+  const sep = ctx.obj([
+    PDFName.of('Separation'),
+    PDFName.of('All'),
+    PDFName.of('DeviceCMYK'),
+    ctx.obj({ FunctionType: 2, Domain: [0, 1], C0: [0, 0, 0, 0], C1: [1, 1, 1, 1], N: 1 }),
+  ]);
+  page.node.set(PDFName.of('Resources'), ctx.obj({ ColorSpace: ctx.obj({ Cs1: sep }) }));
+
+  // Real black crop marks for 65 x 95 mm (x: 33.5..217.76, y: 54.11..323.40) + phantom white (0 SCN) lines inside
+  const ops = [
+    '/Cs1 CS 1 SCN 0.25 w',
+    '33.5 21.11 m 33.5 48.11 l S',
+    '33.5 329.40 m 33.5 356.40 l S',
+    '217.76 21.11 m 217.76 48.11 l S',
+    '217.76 329.40 m 217.76 356.40 l S',
+    '0.5 54.11 m 27.5 54.11 l S',
+    '223.76 54.11 m 250.76 54.11 l S',
+    '0.5 323.40 m 27.5 323.40 l S',
+    '223.76 323.40 m 250.76 323.40 l S',
+    // Phantom white (0% tint) lines at y=72.11 and y=305.40
+    '/Cs1 CS 0 SCN 1.25 w',
+    '5 72.11 m 23 72.11 l S',
+    '228.26 72.11 m 246.26 72.11 l S',
+    '5 305.40 m 23 305.40 l S',
+    '228.26 305.40 m 246.26 305.40 l S',
+  ].join('\n');
+  page.node.set(PDFName.of('Contents'), ctx.register(ctx.flateStream(ops)));
+
+  const bytes = await doc.save();
+  const res = await AddBleed.addBleed(PDFLib, bytes, 'pdf', { bleedMm: 3, marks: false });
+  assert.equal(res.pages[0].trimFrom, 'marks');
+  assert.ok(Math.abs(res.pages[0].wMm - 65) < 0.2);
+  assert.ok(Math.abs(res.pages[0].hMm - 95) < 0.2);
+});

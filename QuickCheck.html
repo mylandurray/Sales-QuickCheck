@@ -385,7 +385,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build 0b26c11, 2026-12-10</p>
+    <p>Build 1379e25-dirty, 2026-12-10</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -675,6 +675,7 @@
       else if (dy < 0.15) l = { v: false, p: (p[1] + q[1]) / 2, a: Math.min(p[0], q[0]), b: Math.max(p[0], q[0]), w };
       else return;
       if (clip) {
+        if (clip.x1 <= clip.x0 || clip.y1 <= clip.y0) return;
         const [plo, phi, lo, hi] = l.v ? [clip.x0, clip.x1, clip.y0, clip.y1] : [clip.y0, clip.y1, clip.x0, clip.x1];
         if (l.p < plo - 0.5 || l.p > phi + 0.5) return;
         l.a = Math.max(l.a, lo); l.b = Math.min(l.b, hi);
@@ -683,22 +684,70 @@
       lines.push(l);
     }
 
+    function csKind(res, name) {
+      if (name === 'DeviceRGB' || name === 'RGB') return 'rgb';
+      if (name === 'DeviceCMYK' || name === 'CMYK') return 'cmyk';
+      if (name === 'DeviceGray' || name === 'G') return 'gray';
+      const csd = res && res.lookupMaybe(N('ColorSpace'), PDFDict);
+      const raw = csd && csd.lookup(N(name));
+      if (raw instanceof PDFName) {
+        const s = raw.asString();
+        if (s === '/DeviceRGB') return 'rgb';
+        if (s === '/DeviceCMYK') return 'cmyk';
+        if (s === '/DeviceGray') return 'gray';
+      }
+      if (raw instanceof PDFArray && raw.size() > 0) {
+        const h = nameOf(ctx.lookup(raw.get(0)));
+        if (h === '/Separation' || h === '/DeviceN') return 'sep';
+        if (h === '/DeviceCMYK') return 'cmyk';
+        if (h === '/DeviceRGB' || h === '/CalRGB') return 'rgb';
+        if (h === '/DeviceGray' || h === '/CalGray') return 'gray';
+        if (h === '/ICCBased' && raw.size() >= 2) {
+          const st = ctx.lookup(raw.get(1));
+          const nObj = st && st.dict && ctx.lookup(st.dict.get(N('N')));
+          const n = nObj instanceof PDFNumber ? nObj.asNumber() : 0;
+          if (n === 4) return 'cmyk';
+          if (n === 3) return 'rgb';
+          if (n === 1) return 'gray';
+        }
+      }
+      return 'other';
+    }
+
     function run(datas, res, ctm, depth, hiddenIn, clip) {
       const stack = [];
       const mc = []; // marked-content stack: true = hidden layer
-      let lw = 1, hidden = hiddenIn;
+      let lw = 1, hidden = hiddenIn, pendingClip = false;
+      let scs = 'gray', fcs = 'gray', sWhite = false, fWhite = false;
       let path = [], cur = null, start = null;
       const pt = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], ctm[1] * x + ctm[3] * y + ctm[5]];
       const seg = (a, c) => path.push([a, c]);
       const num = (v) => typeof v === 'number' && Number.isFinite(v);
+      const isWhiteVal = (kind, vals) => {
+        const ns = vals.filter(num);
+        if (!ns.length) return false;
+        if (kind === 'sep' || kind === 'cmyk') return ns.every((v) => v <= 0.01);
+        if (kind === 'gray' || kind === 'rgb') return ns.every((v) => v >= 0.99);
+        return false;
+      };
       for (const data of datas) {
         for (const [op, a] of tokens(data)) {
           if (--budget < 0) { error = 'complex'; return; }
           switch (op) {
-            case 'q': stack.push([ctm, lw]); break;
-            case 'Q': if (stack.length) [ctm, lw] = stack.pop(); break;
+            case 'q': stack.push([ctm, lw, clip, scs, fcs, sWhite, fWhite]); break;
+            case 'Q': if (stack.length) [ctm, lw, clip, scs, fcs, sWhite, fWhite] = stack.pop(); break;
             case 'cm': if (a.length === 6 && a.every(num)) ctm = mul(a, ctm); break;
             case 'w': if (num(a[0])) lw = Math.abs(a[0]); break;
+            case 'G': scs = 'gray'; sWhite = num(a[0]) && a[0] >= 0.99; break;
+            case 'g': fcs = 'gray'; fWhite = num(a[0]) && a[0] >= 0.99; break;
+            case 'RG': scs = 'rgb'; sWhite = a.length >= 3 && a[0] >= 0.99 && a[1] >= 0.99 && a[2] >= 0.99; break;
+            case 'rg': fcs = 'rgb'; fWhite = a.length >= 3 && a[0] >= 0.99 && a[1] >= 0.99 && a[2] >= 0.99; break;
+            case 'K': scs = 'cmyk'; sWhite = a.length >= 4 && a[0] <= 0.01 && a[1] <= 0.01 && a[2] <= 0.01 && a[3] <= 0.01; break;
+            case 'k': fcs = 'cmyk'; fWhite = a.length >= 4 && a[0] <= 0.01 && a[1] <= 0.01 && a[2] <= 0.01 && a[3] <= 0.01; break;
+            case 'CS': if (typeof a[0] === 'string') { scs = csKind(res, a[0]); sWhite = false; } break;
+            case 'cs': if (typeof a[0] === 'string') { fcs = csKind(res, a[0]); fWhite = false; } break;
+            case 'SC': case 'SCN': sWhite = isWhiteVal(scs, a); break;
+            case 'sc': case 'scn': fWhite = isWhiteVal(fcs, a); break;
             case 'gs': {
               const eg = res && res.lookupMaybe(N('ExtGState'), PDFDict);
               const g = eg && typeof a[0] === 'string' ? eg.lookup(N(a[0])) : null;
@@ -727,9 +776,10 @@
               path.push({ rect: p }); cur = start = p[0];
               break;
             }
+            case 'W': case 'W*': pendingClip = true; break;
             case 'S': case 's': case 'B': case 'B*': case 'b': case 'b*':
             case 'f': case 'F': case 'f*': case 'n': {
-              const stroked = /^[SsBb]/.test(op), filled = op !== 'S' && op !== 's' && op !== 'n';
+              const stroked = /^[SsBb]/.test(op) && !sWhite, filled = op !== 'S' && op !== 's' && op !== 'n' && !fWhite;
               // Stroke width in page space (the CTM at paint time scales it).
               const width = lw * Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
               if (!hidden) {
@@ -745,6 +795,21 @@
                   } else if (stroked) add(p[0], p[1], width, clip);
                 }
               }
+              if (pendingClip && path.length) {
+                let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+                for (const p of path) {
+                  const pts = p.rect ? p.rect : p;
+                  for (const q of pts) {
+                    if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0];
+                    if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
+                  }
+                }
+                if (Number.isFinite(x0)) {
+                  const r = { x0, y0, x1, y1 };
+                  clip = clip ? { x0: Math.max(r.x0, clip.x0), x1: Math.min(r.x1, clip.x1), y0: Math.max(r.y0, clip.y0), y1: Math.min(r.y1, clip.y1) } : r;
+                }
+              }
+              pendingClip = false;
               path = []; cur = start = null;
               break;
             }
@@ -2471,8 +2536,8 @@
       const b = rgba[idx + 2] * a + 255 * (1 - a);
       return 0.299 * r + 0.587 * g + 0.114 * b;
     };
-    const isDark = (x, y) => lum(x, y) < 165;
-    const isLight = (x, y) => lum(x, y) > 205;
+    const isDark = (x, y) => lum(x, y) < 205;
+    const isLight = (x, y) => lum(x, y) > 215;
 
     // Find thin isolated vertical dark runs in [xMin..xMax) x [yMin..yMax)
     function findVertRuns(xMin, xMax, yMin, yMax) {
@@ -2870,7 +2935,7 @@
       if (entry.kind === 'pdf' && entry.doc) {
         const page = await entry.doc.getPage(1);
         const vp1 = page.getViewport({ scale: 1 });
-        const scale = Math.min(2, 1600 / Math.max(vp1.width, vp1.height));
+        const scale = Math.min(3, 2200 / Math.max(vp1.width, vp1.height));
         const vp = page.getViewport({ scale });
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(vp.width));

@@ -994,8 +994,8 @@
       const b = rgba[idx + 2] * a + 255 * (1 - a);
       return 0.299 * r + 0.587 * g + 0.114 * b;
     };
-    const isDark = (x, y) => lum(x, y) < 165;
-    const isLight = (x, y) => lum(x, y) > 205;
+    const isDark = (x, y) => lum(x, y) < 205;
+    const isLight = (x, y) => lum(x, y) > 215;
 
     // Find thin isolated vertical dark runs in [xMin..xMax) x [yMin..yMax)
     function findVertRuns(xMin, xMax, yMin, yMax) {
