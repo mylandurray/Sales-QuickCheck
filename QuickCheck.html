@@ -385,7 +385,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build 2e7deae, 2026-12-10</p>
+    <p>Build 0818fd9-dirty, 2026-12-10</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -2448,11 +2448,225 @@
     });
   }
 
+  // Detect baked-in (rasterised) corner crop marks from an RGBA pixel buffer (e.g. JPG, PNG or flattened PDF).
+  // Conservative: requires thin isolated dark lines in the 4 outer corners forming a clean, unambiguous trim box.
+  // Returns { x0, y0, x1, y1, wMm, hMm, score } in top-left PDF points, or null if none found.
+  function detectRasterCropMarks(rgba, pxW, pxH, wPt, hPt) {
+    if (!rgba || pxW < 40 || pxH < 40 || !wPt || !hPt) return null;
+    const sx = wPt / pxW, sy = hPt / pxH;
+    const pxPerPt = Math.min(pxW / wPt, pxH / hPt);
+    const maxThickPx = Math.max(2, Math.min(8, Math.ceil(2.2 * pxPerPt)));
+    const minLenPx = Math.max(5, Math.floor(2.2 * MM * pxPerPt));
+    const maxLenPx = Math.ceil(28 * MM * pxPerPt);
+    const bandW = Math.min(Math.floor(pxW * 0.24), Math.ceil(45 * MM * pxPerPt));
+    const bandH = Math.min(Math.floor(pxH * 0.24), Math.ceil(45 * MM * pxPerPt));
+    if (bandW < 8 || bandH < 8) return null;
+
+    // Luminance composited over white
+    const lum = (x, y) => {
+      const idx = (y * pxW + x) * 4;
+      const a = rgba[idx + 3] / 255;
+      const r = rgba[idx] * a + 255 * (1 - a);
+      const g = rgba[idx + 1] * a + 255 * (1 - a);
+      const b = rgba[idx + 2] * a + 255 * (1 - a);
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    };
+    const isDark = (x, y) => lum(x, y) < 165;
+    const isLight = (x, y) => lum(x, y) > 205;
+
+    // Find thin isolated vertical dark runs in [xMin..xMax) x [yMin..yMax)
+    function findVertRuns(xMin, xMax, yMin, yMax) {
+      // Mark pixels that belong to a thin horizontal dark span (width 1..maxThickPx) flanked by light
+      const hits = new Map(); // centerX2 (2*cx) -> array of y
+      const pad = Math.max(2, Math.ceil(1.2 * pxPerPt));
+      for (let y = yMin; y < yMax; y++) {
+        let x = xMin;
+        while (x < xMax) {
+          if (!isDark(x, y)) { x++; continue; }
+          const s = x;
+          while (x < xMax && isDark(x, y) && x - s <= maxThickPx + 1) x++;
+          const thick = x - s;
+          if (thick >= 1 && thick <= maxThickPx) {
+            const lx = Math.max(0, s - pad), rx = Math.min(pxW - 1, x - 1 + pad);
+            if (isLight(lx, y) && isLight(rx, y)) {
+              const cx2 = s + (x - 1);
+              let arr = hits.get(cx2);
+              if (!arr) { arr = []; hits.set(cx2, arr); }
+              arr.push(y);
+            }
+          }
+        }
+      }
+      // Merge nearby x columns (within 1.5 px) and extract continuous vertical runs
+      const keys = Array.from(hits.keys()).sort((a, b) => a - b);
+      const used = new Set();
+      const runs = [];
+      for (const k of keys) {
+        if (used.has(k)) continue;
+        const ys = new Set();
+        let sumX = 0, cnt = 0;
+        for (let dk = 0; dk <= 2; dk++) {
+          if (hits.has(k + dk) && !used.has(k + dk)) {
+            used.add(k + dk);
+            for (const y of hits.get(k + dk)) { ys.add(y); sumX += (k + dk) / 2; cnt++; }
+          }
+        }
+        const sorted = Array.from(ys).sort((a, b) => a - b);
+        let rs = sorted[0], re = rs;
+        for (let i = 1; i <= sorted.length; i++) {
+          if (i < sorted.length && sorted[i] <= re + 2) { re = sorted[i]; continue; }
+          const len = re - rs + 1;
+          if (len >= minLenPx && len <= maxLenPx) {
+            runs.push({ pos: (sumX / cnt) * sx, a: rs * sy, b: re * sy, len: len * sy });
+          }
+          rs = re = sorted[i];
+        }
+      }
+      return runs;
+    }
+
+    // Find thin isolated horizontal dark runs in [xMin..xMax) x [yMin..yMax)
+    function findHorizRuns(xMin, xMax, yMin, yMax) {
+      const hits = new Map(); // centerY2 -> array of x
+      const pad = Math.max(2, Math.ceil(1.2 * pxPerPt));
+      for (let x = xMin; x < xMax; x++) {
+        let y = yMin;
+        while (y < yMax) {
+          if (!isDark(x, y)) { y++; continue; }
+          const s = y;
+          while (y < yMax && isDark(x, y) && y - s <= maxThickPx + 1) y++;
+          const thick = y - s;
+          if (thick >= 1 && thick <= maxThickPx) {
+            const ty = Math.max(0, s - pad), by = Math.min(pxH - 1, y - 1 + pad);
+            if (isLight(x, ty) && isLight(x, by)) {
+              const cy2 = s + (y - 1);
+              let arr = hits.get(cy2);
+              if (!arr) { arr = []; hits.set(cy2, arr); }
+              arr.push(x);
+            }
+          }
+        }
+      }
+      const keys = Array.from(hits.keys()).sort((a, b) => a - b);
+      const used = new Set();
+      const runs = [];
+      for (const k of keys) {
+        if (used.has(k)) continue;
+        const xs = new Set();
+        let sumY = 0, cnt = 0;
+        for (let dk = 0; dk <= 2; dk++) {
+          if (hits.has(k + dk) && !used.has(k + dk)) {
+            used.add(k + dk);
+            for (const x of hits.get(k + dk)) { xs.add(x); sumY += (k + dk) / 2; cnt++; }
+          }
+        }
+        const sorted = Array.from(xs).sort((a, b) => a - b);
+        let rs = sorted[0], re = rs;
+        for (let i = 1; i <= sorted.length; i++) {
+          if (i < sorted.length && sorted[i] <= re + 2) { re = sorted[i]; continue; }
+          const len = re - rs + 1;
+          if (len >= minLenPx && len <= maxLenPx) {
+            runs.push({ pos: (sumY / cnt) * sy, a: rs * sx, b: re * sx, len: len * sx });
+          }
+          rs = re = sorted[i];
+        }
+      }
+      return runs;
+    }
+
+    const vTL = findVertRuns(2, bandW, 1, bandH);
+    const vTR = findVertRuns(pxW - bandW, pxW - 2, 1, bandH);
+    const vBL = findVertRuns(2, bandW, pxH - bandH, pxH - 1);
+    const vBR = findVertRuns(pxW - bandW, pxW - 2, pxH - bandH, pxH - 1);
+
+    const hTL = findHorizRuns(1, bandW, 2, bandH);
+    const hTR = findHorizRuns(pxW - bandW, pxW - 1, 2, bandH);
+    const hBL = findHorizRuns(1, bandW, pxH - bandH, pxH - 2);
+    const hBR = findHorizRuns(pxW - bandW, pxW - 1, pxH - bandH, pxH - 2);
+
+    const tol = Math.max(1.5, 2.0 * Math.max(sx, sy));
+    const pairAxis = (listA, listB) => {
+      const pairs = [];
+      for (const a of listA) {
+        for (const b of listB) {
+          if (Math.abs(a.pos - b.pos) <= tol) {
+            pairs.push({ pos: (a.pos + b.pos) / 2, a, b });
+          }
+        }
+      }
+      return pairs;
+    };
+
+    const lefts = pairAxis(vTL, vBL);
+    const rights = pairAxis(vTR, vBR);
+    const tops = pairAxis(hTL, hTR);
+    const bottoms = pairAxis(hBL, hBR);
+    if (!lefts.length || !rights.length || !tops.length || !bottoms.length) return null;
+
+    const minMargin = 2 * MM;
+    const candidates = [];
+    for (const L of lefts) {
+      if (L.pos < minMargin) continue;
+      for (const R of rights) {
+        if (wPt - R.pos < minMargin) continue;
+        const tw = R.pos - L.pos;
+        if (tw < wPt * 0.45) continue;
+        for (const T of tops) {
+          if (T.pos < minMargin) continue;
+          // Vertical top marks must sit strictly above (or touching) top trim
+          if (L.a.b > T.pos + tol || R.a.b > T.pos + tol) continue;
+          // Horizontal top marks must sit outside left/right trim
+          if (T.a.b > L.pos + tol || T.b.a < R.pos - tol) continue;
+          for (const B of bottoms) {
+            if (hPt - B.pos < minMargin) continue;
+            const th = B.pos - T.pos;
+            if (th < hPt * 0.45) continue;
+            // Vertical bottom marks must sit below bottom trim
+            if (L.b.a < B.pos - tol || R.b.a < B.pos - tol) continue;
+            // Horizontal bottom marks must sit outside left/right trim
+            if (B.a.b > L.pos + tol || B.b.a < R.pos - tol) continue;
+
+            // Check margin symmetry OR even mark standoff offsets (allows slug bar at bottom)
+            const mL = L.pos, mR = wPt - R.pos, mT = T.pos, mB = hPt - B.pos;
+            const sym = Math.abs(mL - mR) <= 4 * MM && Math.abs(mT - mB) <= 4 * MM;
+            const offs = [
+              T.pos - L.a.b, T.pos - R.a.b,
+              L.b.a - B.pos, R.b.a - B.pos,
+              L.pos - T.a.b, T.b.a - R.pos,
+              L.pos - B.a.b, B.b.a - R.pos,
+            ];
+            const minOff = Math.min(...offs), maxOff = Math.max(...offs);
+            const evenOff = minOff >= -tol && (maxOff - minOff) <= 3 * MM;
+            if (!sym && !evenOff) continue;
+
+            candidates.push({
+              x0: L.pos, y0: T.pos, x1: R.pos, y1: B.pos,
+              wMm: tw / MM, hMm: th / MM,
+              area: tw * th,
+              score: 8,
+            });
+          }
+        }
+      }
+    }
+
+    if (!candidates.length) return null;
+    // Prefer the innermost valid trim rectangle (when both trim marks and outer bleed marks exist)
+    candidates.sort((a, b) => a.area - b.area);
+    const best = candidates[0];
+    return {
+      x0: best.x0, y0: best.y0, x1: best.x1, y1: best.y1,
+      wMm: best.wMm, hMm: best.hMm,
+      score: best.score,
+    };
+  }
+
   const api = {
     DEFAULTS,
     inspectPdf,
     inspectImage,
     calcSra3Layout,
+    detectRasterCropMarks,
     formatPages,
     buildSummary,
     decodePdfName,
@@ -2650,6 +2864,42 @@
   }
   const fixedDoc = (e) => (e.fixed && ready(e) && e.outRun === e.urlRun ? e.outDoc : null);
 
+  // Try to detect baked-in (rasterised) crop marks on a JPG, PNG, or flattened PDF that has no TrimBox/vector marks.
+  async function findRasterMarks(entry, p0) {
+    try {
+      if (entry.kind === 'pdf' && entry.doc) {
+        const page = await entry.doc.getPage(1);
+        const vp1 = page.getViewport({ scale: 1 });
+        const scale = Math.min(2, 1600 / Math.max(vp1.width, vp1.height));
+        const vp = page.getViewport({ scale });
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(vp.width));
+        c.height = Math.max(1, Math.round(vp.height));
+        await page.render({ canvas: c, viewport: vp }).promise;
+        const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        const found = QuickPreflight.detectRasterCropMarks(img.data, c.width, c.height, vp1.width, vp1.height);
+        if (!found) return null;
+        const [a, b] = vp1.convertToPdfPoint(found.x0, found.y0);
+        const [c0, d0] = vp1.convertToPdfPoint(found.x1, found.y1);
+        found.pdfTrim = [Math.min(a, c0), Math.min(b, d0), Math.max(a, c0), Math.max(b, d0)];
+        return found;
+      }
+      if (entry.bitmap && p0) {
+        const bmp = entry.bitmap;
+        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bmp.width * scale));
+        c.height = Math.max(1, Math.round(bmp.height * scale));
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        const wPt = (p0.srcSizeMm ? p0.srcSizeMm[0] : p0.wMm) * MM;
+        const hPt = (p0.srcSizeMm ? p0.srcSizeMm[1] : p0.hMm) * MM;
+        return QuickPreflight.detectRasterCropMarks(img.data, c.width, c.height, wPt, hPt);
+      }
+    } catch (e) { /* ignore raster scan failure */ }
+    return null;
+  }
+
   // Runs the bleed engine: it works out the trim (which the checks and views need) and makes the PDF that Fix saves.
   async function process(entry) {
     const done = () => { entry.busy = false; showFlag(entry); if (selected === entry) refresh(); loadFixed(entry); };
@@ -2668,8 +2918,29 @@
     try {
       const bytes = new Uint8Array(await entry.file.arrayBuffer());
       if (run !== entry.run) return;
-      const res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, opts);
+      let res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, opts);
       if (run !== entry.run) return;
+
+      // Wait for preview (pdf.js doc or image bitmap) so raster crop-mark detection & preflight can inspect it.
+      if (entry.previewPromise) await entry.previewPromise;
+      if (run !== entry.run) return;
+
+      // If no TrimBox or vector crop marks were found in auto mode, check for baked-in (rasterised) crop marks.
+      if (entry.trim.mode === 'auto' && res.pages && res.pages.length && res.pages[0].trimFrom === 'page') {
+        const found = await findRasterMarks(entry, res.pages[0]);
+        if (run !== entry.run) return;
+        if (found) {
+          const rOpts = Object.assign({}, opts, { trimWMm: found.wMm, trimHMm: found.hMm });
+          res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, rOpts);
+          if (run !== entry.run) return;
+          for (const p of res.pages) {
+            p.trimFrom = 'marks';
+            if (found.pdfTrim) p.srcTrim = found.pdfTrim;
+          }
+          res.warnings = res.warnings.concat(`Trim size (${fmt(found.wMm)} × ${fmt(found.hMm)} mm) detected from baked-in crop marks.`);
+        }
+      }
+
       clear();
       entry.out = new Blob([res.bytes], { type: 'application/pdf' });
       entry.urlRun = run;
@@ -2677,11 +2948,9 @@
       entry.pages = res.pages;
       entry.warnings = res.warnings;
       entry.error = null;
-      // Run sales preflight checks (wait for pdf.js doc on PDFs so effective PPI & safe zone run too).
+      // Run sales preflight checks.
       try {
         if (entry.kind === 'pdf') {
-          if (entry.previewPromise) await entry.previewPromise;
-          if (run !== entry.run) return;
           entry.preflight = await QuickPreflight.inspectPdf(PDFLib, bytes, res.pages, entry.doc || null, {
             minPpiFail: opts.minPpiFail,
             minPpiWarn: opts.minPpiWarn,

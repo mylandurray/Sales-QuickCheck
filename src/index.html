@@ -581,6 +581,42 @@
   }
   const fixedDoc = (e) => (e.fixed && ready(e) && e.outRun === e.urlRun ? e.outDoc : null);
 
+  // Try to detect baked-in (rasterised) crop marks on a JPG, PNG, or flattened PDF that has no TrimBox/vector marks.
+  async function findRasterMarks(entry, p0) {
+    try {
+      if (entry.kind === 'pdf' && entry.doc) {
+        const page = await entry.doc.getPage(1);
+        const vp1 = page.getViewport({ scale: 1 });
+        const scale = Math.min(2, 1600 / Math.max(vp1.width, vp1.height));
+        const vp = page.getViewport({ scale });
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(vp.width));
+        c.height = Math.max(1, Math.round(vp.height));
+        await page.render({ canvas: c, viewport: vp }).promise;
+        const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        const found = QuickPreflight.detectRasterCropMarks(img.data, c.width, c.height, vp1.width, vp1.height);
+        if (!found) return null;
+        const [a, b] = vp1.convertToPdfPoint(found.x0, found.y0);
+        const [c0, d0] = vp1.convertToPdfPoint(found.x1, found.y1);
+        found.pdfTrim = [Math.min(a, c0), Math.min(b, d0), Math.max(a, c0), Math.max(b, d0)];
+        return found;
+      }
+      if (entry.bitmap && p0) {
+        const bmp = entry.bitmap;
+        const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(bmp.width * scale));
+        c.height = Math.max(1, Math.round(bmp.height * scale));
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        const img = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        const wPt = (p0.srcSizeMm ? p0.srcSizeMm[0] : p0.wMm) * MM;
+        const hPt = (p0.srcSizeMm ? p0.srcSizeMm[1] : p0.hMm) * MM;
+        return QuickPreflight.detectRasterCropMarks(img.data, c.width, c.height, wPt, hPt);
+      }
+    } catch (e) { /* ignore raster scan failure */ }
+    return null;
+  }
+
   // Runs the bleed engine: it works out the trim (which the checks and views need) and makes the PDF that Fix saves.
   async function process(entry) {
     const done = () => { entry.busy = false; showFlag(entry); if (selected === entry) refresh(); loadFixed(entry); };
@@ -599,8 +635,29 @@
     try {
       const bytes = new Uint8Array(await entry.file.arrayBuffer());
       if (run !== entry.run) return;
-      const res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, opts);
+      let res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, opts);
       if (run !== entry.run) return;
+
+      // Wait for preview (pdf.js doc or image bitmap) so raster crop-mark detection & preflight can inspect it.
+      if (entry.previewPromise) await entry.previewPromise;
+      if (run !== entry.run) return;
+
+      // If no TrimBox or vector crop marks were found in auto mode, check for baked-in (rasterised) crop marks.
+      if (entry.trim.mode === 'auto' && res.pages && res.pages.length && res.pages[0].trimFrom === 'page') {
+        const found = await findRasterMarks(entry, res.pages[0]);
+        if (run !== entry.run) return;
+        if (found) {
+          const rOpts = Object.assign({}, opts, { trimWMm: found.wMm, trimHMm: found.hMm });
+          res = await AddBleed.addBleed(PDFLib, bytes, entry.kind, rOpts);
+          if (run !== entry.run) return;
+          for (const p of res.pages) {
+            p.trimFrom = 'marks';
+            if (found.pdfTrim) p.srcTrim = found.pdfTrim;
+          }
+          res.warnings = res.warnings.concat(`Trim size (${fmt(found.wMm)} × ${fmt(found.hMm)} mm) detected from baked-in crop marks.`);
+        }
+      }
+
       clear();
       entry.out = new Blob([res.bytes], { type: 'application/pdf' });
       entry.urlRun = run;
@@ -608,11 +665,9 @@
       entry.pages = res.pages;
       entry.warnings = res.warnings;
       entry.error = null;
-      // Run sales preflight checks (wait for pdf.js doc on PDFs so effective PPI & safe zone run too).
+      // Run sales preflight checks.
       try {
         if (entry.kind === 'pdf') {
-          if (entry.previewPromise) await entry.previewPromise;
-          if (run !== entry.run) return;
           entry.preflight = await QuickPreflight.inspectPdf(PDFLib, bytes, res.pages, entry.doc || null, {
             minPpiFail: opts.minPpiFail,
             minPpiWarn: opts.minPpiWarn,

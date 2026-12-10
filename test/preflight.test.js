@@ -257,3 +257,59 @@ test('calcSra3Layout computes ups for standard sizes and warns when oversized', 
   assert.equal(tight.fits, false);
   assert.equal(tight.fitsWithoutBleed, true);
 });
+
+test('detectRasterCropMarks finds baked-in corner crop marks and ignores unmarked artwork', () => {
+  const MM = 72 / 25.4;
+  // Build a 178 x 240 mm raster canvas at 4 px/mm (712 x 960 px) with A5 (148 x 210 mm) trim centred (15 mm margin)
+  const pxPerMm = 4;
+  const pageWMm = 178, pageHMm = 240;
+  const pxW = pageWMm * pxPerMm, pxH = pageHMm * pxPerMm;
+  const rgba = new Uint8Array(pxW * pxH * 4).fill(255); // white background
+
+  const fillRect = (x0Mm, y0Mm, x1Mm, y1Mm, r, g, b) => {
+    const ix0 = Math.max(0, Math.round(x0Mm * pxPerMm));
+    const iy0 = Math.max(0, Math.round(y0Mm * pxPerMm));
+    const ix1 = Math.min(pxW, Math.round(x1Mm * pxPerMm));
+    const iy1 = Math.min(pxH, Math.round(y1Mm * pxPerMm));
+    for (let y = iy0; y < iy1; y++) {
+      for (let x = ix0; x < ix1; x++) {
+        const idx = (y * pxW + x) * 4;
+        rgba[idx] = r; rgba[idx + 1] = g; rgba[idx + 2] = b; rgba[idx + 3] = 255;
+      }
+    }
+  };
+
+  // Coloured artwork with 3 mm bleed inside trim (12..166 x 12..228 mm)
+  fillRect(12, 12, 166, 228, 40, 120, 200);
+
+  // Without crop marks -> must return null
+  assert.equal(QuickPreflight.detectRasterCropMarks(rgba, pxW, pxH, pageWMm * MM, pageHMm * MM), null);
+
+  // Draw 8 thin black crop marks at trim (15..163 x 15..225 mm), offset 4 mm, length 6 mm, 0.4 mm thick
+  const drawMarks = (x0, y0, x1, y1, off, len) => {
+    const t = 0.35;
+    // Vertical marks (top & bottom)
+    for (const x of [x0, x1]) {
+      fillRect(x - t / 2, y0 - off - len, x + t / 2, y0 - off, 0, 0, 0);
+      fillRect(x - t / 2, y1 + off, x + t / 2, y1 + off + len, 0, 0, 0);
+    }
+    // Horizontal marks (left & right)
+    for (const y of [y0, y1]) {
+      fillRect(x0 - off - len, y - t / 2, x0 - off, y + t / 2, 0, 0, 0);
+      fillRect(x1 + off, y - t / 2, x1 + off + len, y + t / 2, 0, 0, 0);
+    }
+  };
+
+  drawMarks(15, 15, 163, 225, 4, 6);
+  const hit = QuickPreflight.detectRasterCropMarks(rgba, pxW, pxH, pageWMm * MM, pageHMm * MM);
+  assert.ok(hit, 'expected raster crop marks to be detected');
+  assert.ok(Math.abs(hit.wMm - 148) < 0.8, `expected ~148 mm, got ${hit.wMm}`);
+  assert.ok(Math.abs(hit.hMm - 210) < 0.8, `expected ~210 mm, got ${hit.hMm}`);
+
+  // Add outer bleed marks at 12..166 x 12..228 -> must still pick the INNER trim (148 x 210 mm)
+  drawMarks(12, 12, 166, 228, 4, 5);
+  const inner = QuickPreflight.detectRasterCropMarks(rgba, pxW, pxH, pageWMm * MM, pageHMm * MM);
+  assert.ok(inner, 'expected inner trim to be detected with bleed marks present');
+  assert.ok(Math.abs(inner.wMm - 148) < 0.8, `expected inner ~148 mm, got ${inner.wMm}`);
+  assert.ok(Math.abs(inner.hMm - 210) < 0.8, `expected inner ~210 mm, got ${inner.hMm}`);
+});
