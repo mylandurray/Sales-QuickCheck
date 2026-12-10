@@ -924,10 +924,52 @@
     return lines.join('\n');
   }
 
+  // Calculate how many ups fit on a landscape SRA3 sheet (450 x 320 mm) with edge margin and bleed.
+  // Tries both upright and 90-degree rotated placements and picks the highest count.
+  function calcSra3Layout(wMm, hMm, bleedMm, marginMm) {
+    const sheetW = 450, sheetH = 320;
+    const margin = Number.isFinite(marginMm) ? marginMm : 5;
+    const bleed = Number.isFinite(bleedMm) ? Math.max(0, bleedMm) : 3;
+    const usableW = sheetW - 2 * margin;
+    const usableH = sheetH - 2 * margin;
+
+    if (!Number.isFinite(wMm) || !Number.isFinite(hMm) || wMm <= 0 || hMm <= 0) {
+      return { fits: false, ups: 0, cols: 0, rows: 0, rotated: false, sheetW, sheetH, margin, bleed, cellW: 0, cellH: 0, trimW: 0, trimH: 0, fitsWithoutBleed: false };
+    }
+
+    const tryOrient = (tw, th, rotated) => {
+      const cw = tw + 2 * bleed;
+      const ch = th + 2 * bleed;
+      const cols = Math.floor((usableW + 0.05) / cw);
+      const rows = Math.floor((usableH + 0.05) / ch);
+      return { cols, rows, ups: cols * rows, rotated, cellW: cw, cellH: ch, trimW: tw, trimH: th };
+    };
+
+    const a = tryOrient(wMm, hMm, false);
+    const b = tryOrient(hMm, wMm, true);
+    const best = b.ups > a.ups ? b : a;
+
+    const fitsWithoutBleed =
+      (wMm <= usableW + 0.05 && hMm <= usableH + 0.05) ||
+      (hMm <= usableW + 0.05 && wMm <= usableH + 0.05);
+
+    return Object.assign(best, {
+      fits: best.ups > 0,
+      sheetW,
+      sheetH,
+      margin,
+      bleed,
+      usableW,
+      usableH,
+      fitsWithoutBleed,
+    });
+  }
+
   const api = {
     DEFAULTS,
     inspectPdf,
     inspectImage,
+    calcSra3Layout,
     formatPages,
     buildSummary,
     decodePdfName,

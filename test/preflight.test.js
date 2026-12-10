@@ -212,3 +212,37 @@ test('formatPages and buildSummary format clean output', () => {
   assert.match(txt, /\[CHECK\] Bleed: No bleed — Fix adds it\./);
   assert.match(txt, /\[OK\] Colour: CMYK/);
 });
+
+test('calcSra3Layout computes ups for standard sizes and warns when oversized', () => {
+  // A4 portrait + 3mm bleed -> 2-up on SRA3 (450x320, 5mm margin)
+  const a4 = QuickPreflight.calcSra3Layout(210, 297, 3, 5);
+  assert.equal(a4.fits, true);
+  assert.equal(a4.ups, 2);
+
+  // A5 + 3mm bleed -> 4-up
+  const a5 = QuickPreflight.calcSra3Layout(148, 210, 3, 5);
+  assert.equal(a5.fits, true);
+  assert.equal(a5.ups, 4);
+
+  // A3 + 3mm bleed -> 1-up (rotated)
+  const a3 = QuickPreflight.calcSra3Layout(297, 420, 3, 5);
+  assert.equal(a3.fits, true);
+  assert.equal(a3.ups, 1);
+  assert.equal(a3.rotated, true);
+
+  // Business card 85x55 + 3mm bleed -> 21-up (7x3 rotated)
+  const bc = QuickPreflight.calcSra3Layout(85, 55, 3, 5);
+  assert.equal(bc.fits, true);
+  assert.equal(bc.ups, 21);
+
+  // A2 (420x594) -> does not fit on SRA3
+  const a2 = QuickPreflight.calcSra3Layout(420, 594, 3, 5);
+  assert.equal(a2.fits, false);
+  assert.equal(a2.ups, 0);
+  assert.equal(a2.fitsWithoutBleed, false);
+
+  // 438x308 with 3mm bleed -> exceeds 440x310 with bleed, fits without bleed
+  const tight = QuickPreflight.calcSra3Layout(438, 308, 3, 5);
+  assert.equal(tight.fits, false);
+  assert.equal(tight.fitsWithoutBleed, true);
+});

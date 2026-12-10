@@ -180,6 +180,12 @@
   .guide { position: absolute; pointer-events: none; border: 1.5px solid var(--trim); }
   .guide.bleed { border: 1.5px dashed var(--bleedline); }
   #stage.noguides .guide { display: none; }
+  .sra3-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px; }
+  .sra3-cap { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .sra3-warn { max-width: 460px; padding: 24px 28px; border-radius: 12px; background: var(--err-bg); color: var(--err);
+    border: 1.5px solid var(--err); text-align: center; }
+  .sra3-warn strong { display: block; font-size: 19px; margin-bottom: 8px; }
+  .sra3-warn p { margin: 6px 0 0; font-size: 14px; color: var(--ink); }
 
   dialog { max-width: 620px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 22px 26px; }
   dialog::backdrop { background: rgba(0,0,0,.4); }
@@ -295,6 +301,7 @@
         <label><input type="radio" name="view" value="supplied" checked><span>Original</span></label>
         <label><input type="radio" name="view" value="trimmed"><span>Trimmed</span></label>
         <label><input type="radio" name="view" value="booklet"><span>Booklet</span></label>
+        <label><input type="radio" name="view" value="sra3"><span>SRA3</span></label>
       </div>
       <span id="viewHint"></span>
     </div>
@@ -351,6 +358,7 @@
     <li><strong>Trimmed</strong>: what the customer gets after cutting.</li>
     <li><strong>Booklet</strong>: pages side by side as the reader sees them. Red striped pages are ones the booklet is missing.
         Tick <em>Cover as a spread</em> under the preview to see the back and front cover together, as the cover is printed.</li>
+    <li><strong>SRA3</strong>: shows how many ups fit on an SRA3 sheet (450 × 320 mm with 5 mm press margin and bleed), or warns if the artwork doesn't fit.</li>
     <li>A two-page file shows front and back side by side.</li>
   </ul>
   <p><strong>Guide lines</strong> are only on screen, never in the file:
@@ -377,7 +385,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build 556fd13, 2026-12-10</p>
+    <p>Build a796ffc-dirty, 2026-12-10</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -2393,10 +2401,52 @@
     return lines.join('\n');
   }
 
+  // Calculate how many ups fit on a landscape SRA3 sheet (450 x 320 mm) with edge margin and bleed.
+  // Tries both upright and 90-degree rotated placements and picks the highest count.
+  function calcSra3Layout(wMm, hMm, bleedMm, marginMm) {
+    const sheetW = 450, sheetH = 320;
+    const margin = Number.isFinite(marginMm) ? marginMm : 5;
+    const bleed = Number.isFinite(bleedMm) ? Math.max(0, bleedMm) : 3;
+    const usableW = sheetW - 2 * margin;
+    const usableH = sheetH - 2 * margin;
+
+    if (!Number.isFinite(wMm) || !Number.isFinite(hMm) || wMm <= 0 || hMm <= 0) {
+      return { fits: false, ups: 0, cols: 0, rows: 0, rotated: false, sheetW, sheetH, margin, bleed, cellW: 0, cellH: 0, trimW: 0, trimH: 0, fitsWithoutBleed: false };
+    }
+
+    const tryOrient = (tw, th, rotated) => {
+      const cw = tw + 2 * bleed;
+      const ch = th + 2 * bleed;
+      const cols = Math.floor((usableW + 0.05) / cw);
+      const rows = Math.floor((usableH + 0.05) / ch);
+      return { cols, rows, ups: cols * rows, rotated, cellW: cw, cellH: ch, trimW: tw, trimH: th };
+    };
+
+    const a = tryOrient(wMm, hMm, false);
+    const b = tryOrient(hMm, wMm, true);
+    const best = b.ups > a.ups ? b : a;
+
+    const fitsWithoutBleed =
+      (wMm <= usableW + 0.05 && hMm <= usableH + 0.05) ||
+      (hMm <= usableW + 0.05 && wMm <= usableH + 0.05);
+
+    return Object.assign(best, {
+      fits: best.ups > 0,
+      sheetW,
+      sheetH,
+      margin,
+      bleed,
+      usableW,
+      usableH,
+      fitsWithoutBleed,
+    });
+  }
+
   const api = {
     DEFAULTS,
     inspectPdf,
     inspectImage,
+    calcSra3Layout,
     formatPages,
     buildSummary,
     decodePdfName,
@@ -3025,6 +3075,7 @@
     $('saveBtn').disabled = !n;
     document.querySelector('input[name=view][value=booklet]').disabled = !e || pageCount(e) < 3;
     document.querySelector('input[name=view][value=trimmed]').disabled = !e;
+    document.querySelector('input[name=view][value=sra3]').disabled = !e || !e.pages;
   }
 
   function refresh() {
@@ -3041,6 +3092,7 @@
   // null = a page that would have to be added.
   function frames(e) {
     const n = pageCount(e);
+    if (view === 'sra3') return Array.from({ length: n }, (_, i) => [i]);
     if (n === 2) return [[0, 1]];
     if (view !== 'booklet') return Array.from({ length: n }, (_, i) => [i]);
     const total = Math.ceil(n / 4) * 4;
@@ -3116,13 +3168,13 @@
     const stale = () => token !== drawn;
     $('pageLabel').textContent = $('zoomLabel').textContent = '';
     $('prev').disabled = $('next').disabled = true;
-    $('guideBox').style.visibility = view === 'supplied' ? '' : 'hidden';
+    $('guideBox').style.visibility = (view === 'supplied' || view === 'sra3') ? '' : 'hidden';
     $('guideBox').style.display = view === 'booklet' ? 'none' : '';
     $('coverBox').style.display = view === 'booklet' ? '' : 'none';
     const fixedView = !!(e && fixedDoc(e));
     document.querySelector('input[name=view][value=supplied] + span').textContent = fixedView ? 'Fixed' : 'Original';
     $('viewHint').textContent = !e ? '' : { supplied: fixedView ? 'The file as it will be saved, with bleed and trim marks.' : 'The file as it was sent.', trimmed: 'What the customer gets after cutting.',
-      booklet: 'Pages side by side, as the reader sees them.' }[view];
+      booklet: 'Pages side by side, as the reader sees them.', sra3: 'Imposition preview on an SRA3 sheet (450 × 320 mm).' }[view];
     if (!e) {
       const m = message('<strong>Drop artwork here</strong>or click to choose a PDF, JPG or PNG' +
         '<ol><li><i>1</i>Add artwork</li><li><i>2</i>Check and fix</li><li><i>3</i>Save to a folder</li></ol>', 'empty welcome');
@@ -3138,13 +3190,100 @@
       const total = pageCount(e);
       const nums = slots.filter((i) => i != null).map((i) => i + 1);
       const book = view === 'booklet' && slots.length === 2;
-      $('pageLabel').textContent = total === 2 ? 'Front and back' : all.length < 2 ? ''
+      $('pageLabel').textContent = (total === 2 && view !== 'sra3') ? 'Front and back' : all.length < 2 ? ''
         : view === 'booklet' && frame === 0 ? (slots.length === 2 ? 'Back and front cover' : 'Front cover')
         : view === 'booklet' && slots.length === 1 ? (nums.length ? `Back cover (page ${nums[0]})` : 'Back cover')
         : nums.length ? `Page${nums.length > 1 ? 's' : ''} ${nums.join('–')} of ${total}` : 'Blank pages';
       $('prev').disabled = frame === 0; $('next').disabled = frame === all.length - 1;
 
       const whole = view === 'supplied';
+      if (view === 'sra3' && e.pages) {
+        const pageIdx = slots[0] || 0;
+        const info = e.pages[Math.min(pageIdx, e.pages.length - 1)];
+        const bleedMm = e.opts ? e.opts.bleedMm : 3;
+        const layout = QuickPreflight.calcSra3Layout(info.wMm, info.hMm, bleedMm, 5);
+        if (!layout.fits) {
+          $('viewHint').textContent = `⚠ Doesn't fit on SRA3 (450 × 320 mm)`;
+          const box = document.createElement('div');
+          box.className = 'sra3-warn';
+          const needW = fmt(info.wMm + 2 * bleedMm), needH = fmt(info.hMm + 2 * bleedMm);
+          const extra = layout.fitsWithoutBleed
+            ? `Trim size (${fmt(info.wMm)} × ${fmt(info.hMm)} mm) fits, but with ${fmt(bleedMm)} mm bleed (${needW} × ${needH} mm) it exceeds the ${layout.usableW} × ${layout.usableH} mm printable area.`
+            : `Artwork (${fmt(info.wMm)} × ${fmt(info.hMm)} mm${bleedMm ? `, ${needW} × ${needH} mm with bleed` : ''}) exceeds the SRA3 printable area (${layout.usableW} × ${layout.usableH} mm). Needs wide format or a larger sheet.`;
+          box.innerHTML = '<strong>⚠ Does not fit on SRA3</strong><p></p>';
+          box.querySelector('p').textContent = extra;
+          return stage.replaceChildren(box);
+        }
+
+        const sheetW = layout.sheetW * MM, sheetH = layout.sheetH * MM;
+        const fit = Math.max(0.02, Math.min((stage.clientWidth - 64) / sheetW, (stage.clientHeight - 86) / sheetH));
+        const s = zoom || fit;
+        $('zoomLabel').textContent = Math.round(s / (96 / 72) * 100) + '%';
+        $('viewHint').textContent = `${layout.ups}-up on SRA3 (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated' : ''}) · 450 × 320 mm`;
+
+        const g = await sentGeom(e, pageIdx, info);
+        if (stale()) return;
+        const blPt = layout.bleed * MM;
+        // Render one artwork tile (trim + bleed) at crisp resolution
+        const cellW = layout.cellW * MM, cellH = layout.cellH * MM;
+        const ppp = Math.min(s * (window.devicePixelRatio || 1), Math.sqrt(16e6 / (sheetW * sheetH)));
+        const full = await g.paint(ppp);
+        if (stale()) return;
+
+        // Crop artwork to trim + bleed
+        const cropW = g.trim.w + 2 * blPt, cropH = g.trim.h + 2 * blPt;
+        const tile = document.createElement('canvas');
+        tile.width = Math.max(1, Math.round(cropW * ppp));
+        tile.height = Math.max(1, Math.round(cropH * ppp));
+        const tctx = tile.getContext('2d');
+        tctx.fillStyle = '#fff';
+        tctx.fillRect(0, 0, tile.width, tile.height);
+        tctx.drawImage(full, -Math.round((g.trim.x - blPt) * ppp), -Math.round((g.trim.y - blPt) * ppp));
+
+        // Build the SRA3 sheet canvas
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(sheetW * ppp));
+        c.height = Math.max(1, Math.round(sheetH * ppp));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        const totalW = layout.cols * cellW, totalH = layout.rows * cellH;
+        const ox = (sheetW - totalW) / 2, oy = (sheetH - totalH) / 2;
+
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+        sheet.style.cssText = `width:${sheetW * s}px;height:${sheetH * s}px`;
+
+        for (let r = 0; r < layout.rows; r++) {
+          for (let col = 0; col < layout.cols; col++) {
+            const cx = ox + col * cellW, cy = oy + r * cellH;
+            ctx.save();
+            ctx.translate((cx + cellW / 2) * ppp, (cy + cellH / 2) * ppp);
+            if (layout.rotated) ctx.rotate(Math.PI / 2);
+            ctx.drawImage(tile, -tile.width / 2, -tile.height / 2);
+            ctx.restore();
+
+            if (blPt > 0) sheet.appendChild(guide('bleed', cx, cy, cellW, cellH, s));
+            sheet.appendChild(guide('trim', cx + blPt, cy + blPt, layout.trimW * MM, layout.trimH * MM, s));
+          }
+        }
+        // Subtle dashed press margin box (5 mm)
+        const mPt = layout.margin * MM;
+        const mg = document.createElement('div');
+        mg.className = 'guide';
+        mg.style.cssText = `left:${mPt * s}px;top:${mPt * s}px;width:${(sheetW - 2 * mPt) * s}px;height:${(sheetH - 2 * mPt) * s}px;border:1px dashed rgba(102,112,133,.55)`;
+        sheet.appendChild(mg);
+        sheet.prepend(c);
+
+        const wrap = document.createElement('div');
+        wrap.className = 'sra3-wrap';
+        const cap = document.createElement('div');
+        cap.className = 'sra3-cap';
+        cap.textContent = `SRA3 (450 × 320 mm) · ${layout.ups}-up (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated 90°' : ''}) · ${layout.margin} mm margin`;
+        wrap.append(sheet, cap);
+        return stage.replaceChildren(wrap);
+      }
       const geoms = await Promise.all(slots.map((i) => (i == null ? null : geom(e, i))));
       if (stale()) return;
       const ref = geoms.find(Boolean) || await geom(e, 0); // blank slots take the size of a real page
