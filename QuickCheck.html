@@ -385,7 +385,7 @@
       <li>Password-protected or damaged PDFs, and arithmetic-coded or 12-bit JPEGs, are refused.</li>
       <li>Over 64 pages is flagged as possibly too thick to stitch.</li>
     </ul>
-    <p>Build c5e9b60, 2026-12-10</p>
+    <p>Build d8ea5f3-dirty, 2026-12-10</p>
   </details>
   <p><button id="helpClose" class="primary">Close</button></p>
 </dialog>
@@ -2401,25 +2401,30 @@
     return lines.join('\n');
   }
 
-  // Calculate how many ups fit on a landscape SRA3 sheet (450 x 320 mm) with edge margin and bleed.
+  // Calculate how many ups fit on a landscape SRA3 sheet (450 x 320 mm) with edge margin, bleed and gutter.
+  // Outer edges get full bleed; adjacent items have `gutter` mm between trim edges (inner bleed clipped to gutter / 2).
   // Tries both upright and 90-degree rotated placements and picks the highest count.
-  function calcSra3Layout(wMm, hMm, bleedMm, marginMm) {
+  function calcSra3Layout(wMm, hMm, bleedMm, marginMm, gutterMm) {
     const sheetW = 450, sheetH = 320;
     const margin = Number.isFinite(marginMm) ? marginMm : 5;
     const bleed = Number.isFinite(bleedMm) ? Math.max(0, bleedMm) : 3;
+    const gutter = Number.isFinite(gutterMm) ? Math.max(0, gutterMm) : 3;
     const usableW = sheetW - 2 * margin;
     const usableH = sheetH - 2 * margin;
 
     if (!Number.isFinite(wMm) || !Number.isFinite(hMm) || wMm <= 0 || hMm <= 0) {
-      return { fits: false, ups: 0, cols: 0, rows: 0, rotated: false, sheetW, sheetH, margin, bleed, cellW: 0, cellH: 0, trimW: 0, trimH: 0, fitsWithoutBleed: false };
+      return { fits: false, ups: 0, cols: 0, rows: 0, rotated: false, sheetW, sheetH, margin, bleed, gutter, totalW: 0, totalH: 0, trimW: 0, trimH: 0, fitsWithoutBleed: false };
     }
 
     const tryOrient = (tw, th, rotated) => {
-      const cw = tw + 2 * bleed;
-      const ch = th + 2 * bleed;
-      const cols = Math.floor((usableW + 0.05) / cw);
-      const rows = Math.floor((usableH + 0.05) / ch);
-      return { cols, rows, ups: cols * rows, rotated, cellW: cw, cellH: ch, trimW: tw, trimH: th };
+      if (tw + 2 * bleed > usableW + 0.05 || th + 2 * bleed > usableH + 0.05) {
+        return { cols: 0, rows: 0, ups: 0, rotated, trimW: tw, trimH: th, totalW: 0, totalH: 0 };
+      }
+      const cols = Math.max(1, Math.floor((usableW - 2 * bleed + gutter + 0.05) / (tw + gutter)));
+      const rows = Math.max(1, Math.floor((usableH - 2 * bleed + gutter + 0.05) / (th + gutter)));
+      const totalW = cols * tw + (cols - 1) * gutter + 2 * bleed;
+      const totalH = rows * th + (rows - 1) * gutter + 2 * bleed;
+      return { cols, rows, ups: cols * rows, rotated, trimW: tw, trimH: th, totalW, totalH };
     };
 
     const a = tryOrient(wMm, hMm, false);
@@ -2436,6 +2441,7 @@
       sheetH,
       margin,
       bleed,
+      gutter,
       usableW,
       usableH,
       fitsWithoutBleed,
@@ -3201,7 +3207,7 @@
         const pageIdx = slots[0] || 0;
         const info = e.pages[Math.min(pageIdx, e.pages.length - 1)];
         const bleedMm = e.opts ? e.opts.bleedMm : 3;
-        const layout = QuickPreflight.calcSra3Layout(info.wMm, info.hMm, bleedMm, 5);
+        const layout = QuickPreflight.calcSra3Layout(info.wMm, info.hMm, bleedMm, 5, 3);
         if (!layout.fits) {
           $('viewHint').textContent = `⚠ Doesn't fit on SRA3 (450 × 320 mm)`;
           const box = document.createElement('div');
@@ -3224,13 +3230,14 @@
         const g = await geom(e, pageIdx);
         if (stale()) return;
         const blPt = layout.bleed * MM;
-        // Render one artwork tile (trim + bleed) at crisp resolution
-        const cellW = layout.cellW * MM, cellH = layout.cellH * MM;
+        const gutPt = layout.gutter * MM;
+        const trimWPt = layout.trimW * MM, trimHPt = layout.trimH * MM;
+        const innerBlPt = Math.min(blPt, gutPt / 2);
         const ppp = Math.min(s * (window.devicePixelRatio || 1), Math.sqrt(16e6 / (sheetW * sheetH)));
         const full = await g.paint(ppp);
         if (stale()) return;
 
-        // Crop artwork to trim + bleed
+        // Crop artwork to trim + full bleed
         const cropW = g.trim.w + 2 * blPt, cropH = g.trim.h + 2 * blPt;
         const tile = document.createElement('canvas');
         tile.width = Math.max(1, Math.round(cropW * ppp));
@@ -3248,7 +3255,7 @@
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, c.width, c.height);
 
-        const totalW = layout.cols * cellW, totalH = layout.rows * cellH;
+        const totalW = layout.totalW * MM, totalH = layout.totalH * MM;
         const ox = (sheetW - totalW) / 2, oy = (sheetH - totalH) / 2;
 
         const sheet = document.createElement('div');
@@ -3257,15 +3264,24 @@
 
         for (let r = 0; r < layout.rows; r++) {
           for (let col = 0; col < layout.cols; col++) {
-            const cx = ox + col * cellW, cy = oy + r * cellH;
+            const tx = ox + blPt + col * (trimWPt + gutPt);
+            const ty = oy + blPt + r * (trimHPt + gutPt);
+            const blL = col === 0 ? blPt : innerBlPt;
+            const blR = col === layout.cols - 1 ? blPt : innerBlPt;
+            const blT = r === 0 ? blPt : innerBlPt;
+            const blB = r === layout.rows - 1 ? blPt : innerBlPt;
+
             ctx.save();
-            ctx.translate((cx + cellW / 2) * ppp, (cy + cellH / 2) * ppp);
+            ctx.beginPath();
+            ctx.rect((tx - blL) * ppp, (ty - blT) * ppp, (trimWPt + blL + blR) * ppp, (trimHPt + blT + blB) * ppp);
+            ctx.clip();
+            ctx.translate((tx + trimWPt / 2) * ppp, (ty + trimHPt / 2) * ppp);
             if (layout.rotated) ctx.rotate(Math.PI / 2);
             ctx.drawImage(tile, -tile.width / 2, -tile.height / 2);
             ctx.restore();
 
-            if (blPt > 0) sheet.appendChild(guide('bleed', cx, cy, cellW, cellH, s));
-            sheet.appendChild(guide('trim', cx + blPt, cy + blPt, layout.trimW * MM, layout.trimH * MM, s));
+            if (blPt > 0) sheet.appendChild(guide('bleed', tx - blL, ty - blT, trimWPt + blL + blR, trimHPt + blT + blB, s));
+            sheet.appendChild(guide('trim', tx, ty, trimWPt, trimHPt, s));
           }
         }
         // When Fix is active with trim marks on, draw outer imposition crop marks on the SRA3 sheet.
@@ -3275,12 +3291,12 @@
           const lw = Math.max(1, (e.opts.markWeightPt || 0.25) * ppp);
           const xs = [], ys = [];
           for (let col = 0; col < layout.cols; col++) {
-            const tx = ox + col * cellW + blPt;
-            xs.push(tx, tx + layout.trimW * MM);
+            const tx = ox + blPt + col * (trimWPt + gutPt);
+            xs.push(tx, tx + trimWPt);
           }
           for (let r = 0; r < layout.rows; r++) {
-            const ty = oy + r * cellH + blPt;
-            ys.push(ty, ty + layout.trimH * MM);
+            const ty = oy + blPt + r * (trimHPt + gutPt);
+            ys.push(ty, ty + trimHPt);
           }
           const topTrim = oy + blPt, botTrim = oy + totalH - blPt;
           const leftTrim = ox + blPt, rightTrim = ox + totalW - blPt;
@@ -3321,7 +3337,7 @@
         wrap.className = 'sra3-wrap';
         const cap = document.createElement('div');
         cap.className = 'sra3-cap';
-        cap.textContent = `SRA3 (450 × 320 mm) · ${layout.ups}-up (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated 90°' : ''}) · ${layout.margin} mm margin`;
+        cap.textContent = `SRA3 (450 × 320 mm) · ${layout.ups}-up (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated 90°' : ''}) · ${layout.gutter} mm gutter · ${layout.margin} mm margin`;
         wrap.append(sheet, cap);
         return stage.replaceChildren(wrap);
       }

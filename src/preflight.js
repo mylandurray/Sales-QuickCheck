@@ -924,25 +924,30 @@
     return lines.join('\n');
   }
 
-  // Calculate how many ups fit on a landscape SRA3 sheet (450 x 320 mm) with edge margin and bleed.
+  // Calculate how many ups fit on a landscape SRA3 sheet (450 x 320 mm) with edge margin, bleed and gutter.
+  // Outer edges get full bleed; adjacent items have `gutter` mm between trim edges (inner bleed clipped to gutter / 2).
   // Tries both upright and 90-degree rotated placements and picks the highest count.
-  function calcSra3Layout(wMm, hMm, bleedMm, marginMm) {
+  function calcSra3Layout(wMm, hMm, bleedMm, marginMm, gutterMm) {
     const sheetW = 450, sheetH = 320;
     const margin = Number.isFinite(marginMm) ? marginMm : 5;
     const bleed = Number.isFinite(bleedMm) ? Math.max(0, bleedMm) : 3;
+    const gutter = Number.isFinite(gutterMm) ? Math.max(0, gutterMm) : 3;
     const usableW = sheetW - 2 * margin;
     const usableH = sheetH - 2 * margin;
 
     if (!Number.isFinite(wMm) || !Number.isFinite(hMm) || wMm <= 0 || hMm <= 0) {
-      return { fits: false, ups: 0, cols: 0, rows: 0, rotated: false, sheetW, sheetH, margin, bleed, cellW: 0, cellH: 0, trimW: 0, trimH: 0, fitsWithoutBleed: false };
+      return { fits: false, ups: 0, cols: 0, rows: 0, rotated: false, sheetW, sheetH, margin, bleed, gutter, totalW: 0, totalH: 0, trimW: 0, trimH: 0, fitsWithoutBleed: false };
     }
 
     const tryOrient = (tw, th, rotated) => {
-      const cw = tw + 2 * bleed;
-      const ch = th + 2 * bleed;
-      const cols = Math.floor((usableW + 0.05) / cw);
-      const rows = Math.floor((usableH + 0.05) / ch);
-      return { cols, rows, ups: cols * rows, rotated, cellW: cw, cellH: ch, trimW: tw, trimH: th };
+      if (tw + 2 * bleed > usableW + 0.05 || th + 2 * bleed > usableH + 0.05) {
+        return { cols: 0, rows: 0, ups: 0, rotated, trimW: tw, trimH: th, totalW: 0, totalH: 0 };
+      }
+      const cols = Math.max(1, Math.floor((usableW - 2 * bleed + gutter + 0.05) / (tw + gutter)));
+      const rows = Math.max(1, Math.floor((usableH - 2 * bleed + gutter + 0.05) / (th + gutter)));
+      const totalW = cols * tw + (cols - 1) * gutter + 2 * bleed;
+      const totalH = rows * th + (rows - 1) * gutter + 2 * bleed;
+      return { cols, rows, ups: cols * rows, rotated, trimW: tw, trimH: th, totalW, totalH };
     };
 
     const a = tryOrient(wMm, hMm, false);
@@ -959,6 +964,7 @@
       sheetH,
       margin,
       bleed,
+      gutter,
       usableW,
       usableH,
       fitsWithoutBleed,

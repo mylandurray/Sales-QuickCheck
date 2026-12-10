@@ -230,10 +230,21 @@ test('calcSra3Layout computes ups for standard sizes and warns when oversized', 
   assert.equal(a3.ups, 1);
   assert.equal(a3.rotated, true);
 
-  // Business card 85x55 + 3mm bleed -> 21-up (7x3 rotated)
-  const bc = QuickPreflight.calcSra3Layout(85, 55, 3, 5);
+  // Business card 85x55 + 3mm bleed + 3mm gutter -> 21-up (7x3 rotated)
+  const bc = QuickPreflight.calcSra3Layout(85, 55, 3, 5, 3);
   assert.equal(bc.fits, true);
   assert.equal(bc.ups, 21);
+  assert.equal(bc.gutter, 3);
+
+  // DL 99x210 + 3mm bleed + 3mm gutter -> 6-up (2x3 rotated)
+  const dl = QuickPreflight.calcSra3Layout(99, 210, 3, 5, 3);
+  assert.equal(dl.fits, true);
+  assert.equal(dl.ups, 6);
+
+  // A6 105x148 + 3mm bleed + 3mm gutter -> 8-up (4x2)
+  const a6 = QuickPreflight.calcSra3Layout(105, 148, 3, 5, 3);
+  assert.equal(a6.fits, true);
+  assert.equal(a6.ups, 8);
 
   // A2 (420x594) -> does not fit on SRA3
   const a2 = QuickPreflight.calcSra3Layout(420, 594, 3, 5);

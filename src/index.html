@@ -1138,7 +1138,7 @@
         const pageIdx = slots[0] || 0;
         const info = e.pages[Math.min(pageIdx, e.pages.length - 1)];
         const bleedMm = e.opts ? e.opts.bleedMm : 3;
-        const layout = QuickPreflight.calcSra3Layout(info.wMm, info.hMm, bleedMm, 5);
+        const layout = QuickPreflight.calcSra3Layout(info.wMm, info.hMm, bleedMm, 5, 3);
         if (!layout.fits) {
           $('viewHint').textContent = `⚠ Doesn't fit on SRA3 (450 × 320 mm)`;
           const box = document.createElement('div');
@@ -1161,13 +1161,14 @@
         const g = await geom(e, pageIdx);
         if (stale()) return;
         const blPt = layout.bleed * MM;
-        // Render one artwork tile (trim + bleed) at crisp resolution
-        const cellW = layout.cellW * MM, cellH = layout.cellH * MM;
+        const gutPt = layout.gutter * MM;
+        const trimWPt = layout.trimW * MM, trimHPt = layout.trimH * MM;
+        const innerBlPt = Math.min(blPt, gutPt / 2);
         const ppp = Math.min(s * (window.devicePixelRatio || 1), Math.sqrt(16e6 / (sheetW * sheetH)));
         const full = await g.paint(ppp);
         if (stale()) return;
 
-        // Crop artwork to trim + bleed
+        // Crop artwork to trim + full bleed
         const cropW = g.trim.w + 2 * blPt, cropH = g.trim.h + 2 * blPt;
         const tile = document.createElement('canvas');
         tile.width = Math.max(1, Math.round(cropW * ppp));
@@ -1185,7 +1186,7 @@
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, c.width, c.height);
 
-        const totalW = layout.cols * cellW, totalH = layout.rows * cellH;
+        const totalW = layout.totalW * MM, totalH = layout.totalH * MM;
         const ox = (sheetW - totalW) / 2, oy = (sheetH - totalH) / 2;
 
         const sheet = document.createElement('div');
@@ -1194,15 +1195,24 @@
 
         for (let r = 0; r < layout.rows; r++) {
           for (let col = 0; col < layout.cols; col++) {
-            const cx = ox + col * cellW, cy = oy + r * cellH;
+            const tx = ox + blPt + col * (trimWPt + gutPt);
+            const ty = oy + blPt + r * (trimHPt + gutPt);
+            const blL = col === 0 ? blPt : innerBlPt;
+            const blR = col === layout.cols - 1 ? blPt : innerBlPt;
+            const blT = r === 0 ? blPt : innerBlPt;
+            const blB = r === layout.rows - 1 ? blPt : innerBlPt;
+
             ctx.save();
-            ctx.translate((cx + cellW / 2) * ppp, (cy + cellH / 2) * ppp);
+            ctx.beginPath();
+            ctx.rect((tx - blL) * ppp, (ty - blT) * ppp, (trimWPt + blL + blR) * ppp, (trimHPt + blT + blB) * ppp);
+            ctx.clip();
+            ctx.translate((tx + trimWPt / 2) * ppp, (ty + trimHPt / 2) * ppp);
             if (layout.rotated) ctx.rotate(Math.PI / 2);
             ctx.drawImage(tile, -tile.width / 2, -tile.height / 2);
             ctx.restore();
 
-            if (blPt > 0) sheet.appendChild(guide('bleed', cx, cy, cellW, cellH, s));
-            sheet.appendChild(guide('trim', cx + blPt, cy + blPt, layout.trimW * MM, layout.trimH * MM, s));
+            if (blPt > 0) sheet.appendChild(guide('bleed', tx - blL, ty - blT, trimWPt + blL + blR, trimHPt + blT + blB, s));
+            sheet.appendChild(guide('trim', tx, ty, trimWPt, trimHPt, s));
           }
         }
         // When Fix is active with trim marks on, draw outer imposition crop marks on the SRA3 sheet.
@@ -1212,12 +1222,12 @@
           const lw = Math.max(1, (e.opts.markWeightPt || 0.25) * ppp);
           const xs = [], ys = [];
           for (let col = 0; col < layout.cols; col++) {
-            const tx = ox + col * cellW + blPt;
-            xs.push(tx, tx + layout.trimW * MM);
+            const tx = ox + blPt + col * (trimWPt + gutPt);
+            xs.push(tx, tx + trimWPt);
           }
           for (let r = 0; r < layout.rows; r++) {
-            const ty = oy + r * cellH + blPt;
-            ys.push(ty, ty + layout.trimH * MM);
+            const ty = oy + blPt + r * (trimHPt + gutPt);
+            ys.push(ty, ty + trimHPt);
           }
           const topTrim = oy + blPt, botTrim = oy + totalH - blPt;
           const leftTrim = ox + blPt, rightTrim = ox + totalW - blPt;
@@ -1258,7 +1268,7 @@
         wrap.className = 'sra3-wrap';
         const cap = document.createElement('div');
         cap.className = 'sra3-cap';
-        cap.textContent = `SRA3 (450 × 320 mm) · ${layout.ups}-up (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated 90°' : ''}) · ${layout.margin} mm margin`;
+        cap.textContent = `SRA3 (450 × 320 mm) · ${layout.ups}-up (${layout.cols} × ${layout.rows}${layout.rotated ? ', rotated 90°' : ''}) · ${layout.gutter} mm gutter · ${layout.margin} mm margin`;
         wrap.append(sheet, cap);
         return stage.replaceChildren(wrap);
       }
