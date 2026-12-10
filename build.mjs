@@ -28,6 +28,7 @@ const pdfjs = './node_modules/pdfjs-dist/';
 const parts = {
   PDFLIB: () => safe(read('./node_modules/pdf-lib/dist/pdf-lib.min.js')),
   BLEED: () => safe(read('./src/bleed.js')),
+  PREFLIGHT: () => safe(read('./src/preflight.js')),
   BUILD: () => stamp(),
   PDFJS: () => b64(pdfjs + 'build/pdf.min.mjs'),
   PDFJSWORKER: () => b64(pdfjs + 'build/pdf.worker.min.mjs'),

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QuickCheck</title>
+<title>Sales-QuickCheck</title>
 <script>
   // Theme: the saved choice, else the system's. Set before first paint so the page doesn't flash.
   (() => {
@@ -32,7 +32,7 @@
   #sizeInfo { font-size: 23px; line-height: 1.2; font-weight: 700; white-space: nowrap; }
   #sizeInfo span { font-weight: 400; color: var(--muted); margin-left: 8px; }
   header h1 small { font-weight: 400; font-size: 14px; color: var(--muted); margin-left: 10px; }
-  main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px 20px; height: calc(100vh - 52px); }
+  main { display: grid; grid-template-columns: 390px 1fr; gap: 16px; padding: 16px 20px; height: calc(100vh - 52px); }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; height: auto; } .work { height: 80vh; } header h1 small { display: none; } }
   .side { display: flex; flex-direction: column; gap: 12px; overflow: auto; padding-right: 2px; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
@@ -71,17 +71,32 @@
   .item .flag.ok { background: var(--ok); } .item .flag.warn { background: var(--warn); } .item .flag.bad { background: var(--err); }
 
   /* checks */
-  #verdict { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; font-size: 17px; font-weight: 700;
-    margin-bottom: 12px; background: var(--bg); color: var(--muted); }
+  .verdict-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
+  .verdict-row:has(#verdict:empty) { display: none; }
+  #verdict { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 8px; font-size: 16px; font-weight: 700;
+    background: var(--bg); color: var(--muted); }
   #verdict:empty { display: none; }
   #verdict.ok { background: var(--ok-bg); color: var(--ok); }
   #verdict.warn { background: var(--warn-bg); color: var(--warn); }
   #verdict.bad { background: var(--err-bg); color: var(--err); }
+  #copyBtn { font-size: 13px; white-space: nowrap; padding: 6px 10px; }
   #checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   #checks li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 9px 10px;
     border-radius: 8px; border: 1px solid var(--line); }
   #checks li.warn { background: var(--warn-bg); border-color: transparent; }
   #checks li.bad { background: var(--err-bg); border-color: transparent; }
+  #checks li.has-loc { cursor: pointer; }
+  #checks li.has-loc:hover { border-color: var(--accent); }
+  #checks li.picked { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .spots { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 2px 7px; border-radius: 99px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--ink); max-width: 100%; }
+  .chip .sw { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(0,0,0,.22); }
+  .chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip .tag { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .mark { position: absolute; pointer-events: none; border: 2.5px solid var(--err); background: rgba(192, 57, 43, .14);
+    box-shadow: 0 0 0 2px rgba(255,255,255,.85); border-radius: 2px; z-index: 2; }
+  .mark.warn { border-color: #d97706; background: rgba(217, 119, 6, .16); }
   #checks .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 14px;
     font-weight: 700; color: #fff; background: var(--muted); }
   #checks .ok .dot { background: var(--ok); }
@@ -180,7 +195,7 @@
 </head>
 <body>
 <header>
-  <h1>QuickCheck <small>Check customer artwork before it goes to print</small></h1>
+  <h1>Sales-QuickCheck <small>Check customer artwork before it goes to print</small></h1>
   <div id="sizeInfo" title="Finished (trim) size"></div>
   <div class="actions">
     <button id="themeBtn"></button>
@@ -199,7 +214,10 @@
 
     <section class="panel step off" id="step2">
       <h2><span class="num">2</span>Check it</h2>
-      <div id="verdict"></div>
+      <div class="verdict-row">
+        <div id="verdict"></div>
+        <button id="copyBtn" title="Copy a plain-English summary for an email or job ticket" hidden>Copy summary</button>
+      </div>
       <ul id="checks"></ul>
       <div id="trimPanel" hidden>
         <fieldset id="trimFs">
@@ -261,6 +279,12 @@
           <label class="row"><span>Use dpi saved in the file</span><input type="checkbox" id="useFileDpi" checked></label>
           <label class="row"><span>Otherwise use (dpi)</span><input type="number" id="imageDpi" min="1" step="1" value="300"></label>
         </fieldset>
+        <fieldset>
+          <legend>Preflight limits</legend>
+          <label class="row"><span>Low-res red under (ppi)</span><input type="number" id="minPpiFail" min="1" step="10" value="150"></label>
+          <label class="row"><span>Low-res amber under (ppi)</span><input type="number" id="minPpiWarn" min="1" step="10" value="200"></label>
+          <label class="row"><span>Safe zone inside trim (mm)</span><input type="number" id="safeZoneMm" min="0" step="0.5" value="3"></label>
+        </fieldset>
       </div>
     </details>
   </div>
@@ -295,7 +319,7 @@
 </main>
 
 <dialog id="help">
-  <h2>How to use QuickCheck</h2>
+  <h2>How to use Sales-QuickCheck</h2>
   <ol>
     <li><strong>Add artwork.</strong> Choose a PDF, JPG or PNG, or drop it anywhere on the page.</li>
     <li><strong>Check it.</strong> Green ticks are fine. Anything in amber or red needs a look.</li>
@@ -308,12 +332,18 @@
      folder to pick (Firefox, Safari, or QuickCheck opened from a network address), the files go to your Downloads folder instead.</p>
   <h3>The checks</h3>
   <ul>
-    <li><strong>Size</strong>: the finished size after cutting, also shown at the top of the page. If it's wrong, click <em>Change</em> and pick the right one.</li>
+    <li><strong>Size</strong>: the finished size after cutting, also shown at the top of the page. Flags mixed page sizes or files that look like standard sizes plus bleed. If it's wrong, click <em>Change</em> and pick the right one.</li>
     <li><strong>Bleed</strong>: artwork has to run 3 mm past the cut line so there's no white edge after cutting.
         If it's missing, <em>Fix</em> adds it. If the file already has bleed, <em>Add trim marks</em> marks it to be saved with marks.</li>
+    <li><strong>Resolution</strong>: checks the effective resolution (ppi) of placed images at their printed size. Under 150 ppi is red; under 200 ppi is amber. Click the card to highlight each low-res image on the preview.</li>
+    <li><strong>Colour</strong>: shows whether the file is CMYK, RGB, mixed or greyscale. RGB colours shift slightly when converted to CMYK for print.</li>
+    <li><strong>Spot colours</strong>: lists any Pantone / custom ink spots and finishing/die-line spots (e.g. CutContour, Foil, SpotUV, White) found in the file.</li>
+    <li><strong>Fonts</strong>: flags fonts that aren't embedded in the PDF so text won't substitute or reflow.</li>
+    <li><strong>Safe zone</strong>: warns when text sits within 3 mm of the cut line. Click to highlight it on the preview.</li>
     <li><strong>Pages</strong>: a stapled (saddle-stitched) booklet needs a page count that divides by 4: 8, 12, 16…
         covers included. If it doesn't, the customer has to add or remove pages.</li>
   </ul>
+  <p>Click <strong>Copy summary</strong> beside the verdict to copy a plain-English report for an email or job ticket.</p>
   <h3>The preview</h3>
   <ul>
     <li><strong>Original</strong>: the file as it was sent. After <em>Fix</em> it becomes <strong>Fixed</strong> and shows the file
@@ -354,6 +384,7 @@
 
 <script>/*PDFLIB*/</script>
 <script>/*BLEED*/</script>
+<script>/*PREFLIGHT*/</script>
 <script type="application/octet-stream" id="pdfjsMain">/*PDFJS*/</script>
 <script type="application/octet-stream" id="pdfjsWorker">/*PDFJSWORKER*/</script>
 <script type="application/octet-stream" id="bin:openjpeg.wasm">/*OPENJPEG*/</script>
@@ -362,13 +393,14 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const MM = AddBleed.MM;
-  const fields = ['bleedMm', 'sliverMm', 'markOffsetMm', 'markLenMm', 'markWeightPt', 'imageDpi'];
+  const fields = ['bleedMm', 'sliverMm', 'markOffsetMm', 'markLenMm', 'markWeightPt', 'imageDpi', 'minPpiFail', 'minPpiWarn', 'safeZoneMm'];
   const KEY = 'quickcheck.settings';
   // entry.trim = { mode: 'auto' | 'set', w, h } (mm): each file has its own trim setting.
-  const files = []; // { file, kind, trim, doc | bitmap, loadError, out, urlRun, run, opts, pages, warnings, error, fixed, savedTo, el }
+  const files = []; // { file, kind, trim, doc | bitmap, previewPromise, loadError, out, urlRun, run, opts, pages, preflight, warnings, error, fixed, savedTo, el }
   let selected = null;
   let view = 'supplied', frame = 0, zoom = null; // zoom: CSS px per pt, null = fit to window
   let drawn = 0;
+  let picked = null; // { checkId, index, locs } for highlighting a check's locations on the preview
   const GAP = 24; // px between front and back in the preview
 
   // ---- pdf.js ----
@@ -396,8 +428,10 @@
   }
   async function openPdf(bytes) {
     const m = await pdfjs();
-    return m.getDocument({ data: bytes, BinaryDataFactory: Bundled, wasmUrl: 'bundled/', useWorkerFetch: false,
+    const doc = await m.getDocument({ data: bytes, BinaryDataFactory: Bundled, wasmUrl: 'bundled/', useWorkerFetch: false,
       isEvalSupported: false, enableXfa: false }).promise;
+    doc._ops = m.OPS;
+    return doc;
   }
 
   // ---- settings ----
@@ -420,6 +454,9 @@
       markLenMm: !o.marks || ok(o.markLenMm, 0),
       markWeightPt: !o.marks || ok(o.markWeightPt, 0),
       imageDpi: ok(o.imageDpi, 0),
+      minPpiFail: ok(o.minPpiFail, 0),
+      minPpiWarn: ok(o.minPpiWarn, 0) && (!Number.isFinite(o.minPpiFail) || o.minPpiWarn >= o.minPpiFail),
+      safeZoneMm: ok(o.safeZoneMm, 0, 50, true),
       trimW: !set || ok(o.trimWMm, 0),
       trimH: !set || ok(o.trimHMm, 0),
     };
@@ -505,7 +542,8 @@
       files.push(entry);
       first = first || entry;
       // The preview doesn't wait for the checks: the two load side by side.
-      loadPreview(entry).then(() => { if (selected === entry) draw(); });
+      entry.previewPromise = loadPreview(entry);
+      entry.previewPromise.then(() => { if (selected === entry) draw(); });
       process(entry);
     }
     if (first) select(first);
@@ -562,10 +600,34 @@
       entry.pages = res.pages;
       entry.warnings = res.warnings;
       entry.error = null;
+      // Run sales preflight checks (wait for pdf.js doc on PDFs so effective PPI & safe zone run too).
+      try {
+        if (entry.kind === 'pdf') {
+          if (entry.previewPromise) await entry.previewPromise;
+          if (run !== entry.run) return;
+          entry.preflight = await QuickPreflight.inspectPdf(PDFLib, bytes, res.pages, entry.doc || null, {
+            minPpiFail: opts.minPpiFail,
+            minPpiWarn: opts.minPpiWarn,
+            safeZoneMm: opts.safeZoneMm,
+            bleedMm: opts.bleedMm,
+          });
+        } else {
+          entry.preflight = QuickPreflight.inspectImage(bytes, entry.kind, res.pages, {
+            minPpiFail: opts.minPpiFail,
+            minPpiWarn: opts.minPpiWarn,
+            safeZoneMm: opts.safeZoneMm,
+            bleedMm: opts.bleedMm,
+          });
+        }
+      } catch (pfErr) {
+        console.error('Preflight error:', pfErr);
+        entry.preflight = null;
+      }
+      if (run !== entry.run) return;
     } catch (err) {
       if (run !== entry.run) return;
       console.error(err);
-      clear(); entry.pages = null; entry.warnings = [];
+      clear(); entry.pages = null; entry.preflight = null; entry.warnings = [];
       entry.error = err;
     }
     done();
@@ -573,6 +635,7 @@
 
   function select(entry) {
     selected = entry;
+    picked = null;
     for (const f of files) f.el.classList.toggle('sel', f === entry);
     frame = 0; zoom = null;
     if (view === 'booklet') setView('supplied');
@@ -653,53 +716,260 @@
     if (e.fixed) Object.assign(bleed, { text: e.savedTo ? `Saved to ${e.savedTo}` : 'Will be saved with bleed and trim marks.', fix: 'Undo', saved: !!e.savedTo });
     out.push(bleed);
 
+    // ---- sales preflight checks (resolution, colour, spots, fonts, safe zone, layers, comments) ----
+    const pf = e.preflight;
+    if (pf) {
+      // 1) Image resolution
+      const im = pf.images;
+      if (im.lowRes.length) {
+        const badCount = im.lowRes.filter((x) => x.level === 'bad').length;
+        const worst = im.lowRes[0];
+        const pagesList = QuickPreflight.formatPages(im.lowRes.map((x) => x.page + 1));
+        const locs = im.lowRes.filter((x) => x.rect).map((x) => ({ page: x.page, rect: x.rect, level: x.level }));
+        out.push({
+          id: 'res',
+          label: 'Resolution',
+          level: badCount ? 'bad' : 'warn',
+          title: `Low resolution (${worst.ppi} ppi${im.lowRes.length > 1 ? `, ${im.lowRes.length} images` : ''})`,
+          text: `${e.kind === 'pdf' ? pagesList + '. ' : ''}${badCount ? 'Under ' + e.opts.minPpiFail + ' ppi — likely to print blurry.' : 'Under ' + e.opts.minPpiWarn + ' ppi — check with customer.'}`,
+          locs,
+        });
+      } else if (im.count > 0) {
+        out.push({
+          id: 'res',
+          label: 'Resolution',
+          level: 'ok',
+          title: im.lowestPpi ? `Good (${im.lowestPpi} ppi min)` : 'Good',
+          text: im.count === 1 ? '1 image checked.' : `${im.count} images checked.`,
+        });
+      } else {
+        out.push({ id: 'res', label: 'Resolution', level: 'ok', title: 'Vector only', text: 'No raster images.' });
+      }
+
+      // 2) Colour mode (RGB / CMYK / Greyscale)
+      const col = pf.colour;
+      const modeTitle = {
+        cmyk: 'CMYK',
+        rgb: 'RGB',
+        mixed: 'Mixed (CMYK + RGB)',
+        gray: 'Greyscale / Black only',
+        spot: 'Spot colour only',
+        unknown: 'Not detected',
+      }[col.mode] || col.mode;
+      if (col.hasRgb) {
+        const parts = [];
+        if (col.rgbImagePages.length) parts.push(`RGB images (${QuickPreflight.formatPages(col.rgbImagePages)})`);
+        if (col.rgbVectorPages.length) parts.push(`RGB vector/text (${QuickPreflight.formatPages(col.rgbVectorPages)})`);
+        out.push({
+          id: 'colour',
+          label: 'Colour',
+          level: 'warn',
+          title: modeTitle,
+          text: (parts.length ? parts.join(' and ') + '. ' : '') + 'Will convert to CMYK on press; colours may shift slightly.',
+        });
+      } else {
+        out.push({
+          id: 'colour',
+          label: 'Colour',
+          level: col.mode === 'unknown' ? 'info' : 'ok',
+          title: modeTitle,
+          text: col.incomplete ? 'Complex file — full check recommended in prepress.' : '',
+        });
+      }
+
+      // 3) Spot colours
+      if (pf.spots.length) {
+        const inkSpots = pf.spots.filter((s) => s.kind === 'ink');
+        const techSpots = pf.spots.filter((s) => s.kind === 'tech');
+        const parts = [];
+        if (inkSpots.length) parts.push(`${inkSpots.length} ink`);
+        if (techSpots.length) parts.push(`${techSpots.length} finishing/cut`);
+        out.push({
+          id: 'spots',
+          label: 'Spot colours',
+          level: 'warn',
+          title: `${pf.spots.length} spot colour${pf.spots.length > 1 ? 's' : ''} (${parts.join(', ')})`,
+          text: inkSpots.length ? 'Check if Pantone/spot ink was quoted or should convert to CMYK.' : 'Finishing / die-line spot detected.',
+          spots: pf.spots,
+        });
+      } else {
+        out.push({ id: 'spots', label: 'Spot colours', level: 'ok', title: 'None', text: 'Process colours only.' });
+      }
+
+      // 4) Fonts (PDF only)
+      if (e.kind === 'pdf') {
+        if (pf.fonts.unembedded.length) {
+          const names = pf.fonts.unembedded.slice(0, 3).map((f) => f.name).join(', ') +
+            (pf.fonts.unembedded.length > 3 ? ` (+${pf.fonts.unembedded.length - 3} more)` : '');
+          out.push({
+            id: 'fonts',
+            label: 'Fonts',
+            level: 'bad',
+            title: `${pf.fonts.unembedded.length} font${pf.fonts.unembedded.length > 1 ? 's' : ''} not embedded`,
+            text: `${names}. Text may substitute or reflow — ask for embedded fonts or outlined text.`,
+          });
+        } else if (pf.fonts.type3.length) {
+          out.push({ id: 'fonts', label: 'Fonts', level: 'warn', title: 'Type 3 font used', text: 'Check text carefully in the preview.' });
+        } else {
+          out.push({
+            id: 'fonts',
+            label: 'Fonts',
+            level: 'ok',
+            title: pf.fonts.total ? 'All fonts embedded' : 'No fonts (outlined / image)',
+            text: pf.fonts.total ? `${pf.fonts.total} font${pf.fonts.total > 1 ? 's' : ''} checked.` : '',
+          });
+        }
+      }
+
+      // 5) Safe zone (PDF only)
+      if (e.kind === 'pdf' && e.opts.safeZoneMm > 0) {
+        if (pf.safeZone.hits.length) {
+          const pagesList = QuickPreflight.formatPages(pf.safeZone.hits.map((h) => h.page + 1));
+          out.push({
+            id: 'safe',
+            label: 'Safe zone',
+            level: 'warn',
+            title: `Text near cut line (${pagesList})`,
+            text: `Text within ${fmt(e.opts.safeZoneMm)} mm of the trim edge may be clipped.`,
+            locs: pf.safeZone.hits.map((h) => ({ page: h.page, rect: h.rect, level: 'warn' })),
+          });
+        } else {
+          out.push({ id: 'safe', label: 'Safe zone', level: 'ok', title: 'Text clear of trim', text: `At least ${fmt(e.opts.safeZoneMm)} mm inside trim.` });
+        }
+      }
+
+      // 6) Hidden layers & printable comments (only shown when present)
+      if (pf.layers.hidden.length) {
+        out.push({
+          id: 'layers',
+          label: 'Layers',
+          level: 'warn',
+          title: `${pf.layers.hidden.length} hidden layer${pf.layers.hidden.length > 1 ? 's' : ''}`,
+          text: `${pf.layers.hidden.slice(0, 3).join(', ')}. Confirm with customer what should print.`,
+        });
+      }
+      if (pf.annotations.count) {
+        out.push({
+          id: 'annots',
+          label: 'Comments',
+          level: 'warn',
+          title: `${pf.annotations.count} annotation${pf.annotations.count > 1 ? 's' : ''} / form field${pf.annotations.count > 1 ? 's' : ''}`,
+          text: `${QuickPreflight.formatPages(pf.annotations.pages)}. Check if customer notes should be removed.`,
+        });
+      }
+    }
+
     out.push(pagesCheck(e.pages.length));
     return out;
   }
   // Worst level of a file's checks, for the banner and the dot in the file list.
   function verdictOf(e, checks) {
-    if (checks.some((c) => c.level === 'bad')) return { level: 'bad', text: 'Problem with this file' };
+    const bad = checks.filter((c) => c.level === 'bad').length;
+    if (bad) return { level: 'bad', text: `${bad} problem${bad > 1 ? 's' : ''} found` };
     if (!e.pages) return { level: '', text: 'Checking…' };
     const n = checks.filter((c) => c.level === 'warn').length;
-    return n ? { level: 'warn', text: `${n} issue${n > 1 ? 's' : ''} found` } : { level: 'ok', text: 'No issues found' };
+    return n ? { level: 'warn', text: `${n} item${n > 1 ? 's' : ''} to check` } : { level: 'ok', text: 'Ready for print' };
   }
 
   // The dot beside each file in the list.
   function showFlag(f) { f.el.querySelector('.flag').className = 'flag ' + verdictOf(f, checksFor(f)).level; }
 
+  function pickCheck(c) {
+    if (!c.locs || !c.locs.length || !selected) return;
+    if (picked && picked.checkId === c.id) {
+      picked = { checkId: c.id, index: (picked.index + 1) % c.locs.length, locs: c.locs };
+    } else {
+      picked = { checkId: c.id, index: 0, locs: c.locs };
+    }
+    const loc = picked.locs[picked.index];
+    if (view !== 'supplied') setView('supplied');
+    const all = frames(selected);
+    const fi = all.findIndex((slots) => slots.includes(loc.page));
+    if (fi >= 0) frame = fi;
+    showChecks();
+    draw();
+  }
+
   function showChecks() {
-    const e = selected, ul = $('checks'), notes = $('notes'), banner = $('verdict');
+    const e = selected, ul = $('checks'), notes = $('notes'), banner = $('verdict'), copyBtn = $('copyBtn');
     ul.replaceChildren();
     notes.style.display = 'none';
     banner.textContent = ''; banner.className = '';
+    copyBtn.hidden = true;
     $('sizeInfo').textContent = '';
     files.forEach(showFlag);
     if (!e) return;
     const checks = checksFor(e), v = verdictOf(e, checks);
+    let sizeText = '';
     if (e.pages) {
       // Top bar: the finished size, with its name when it's a standard one.
       const p = e.pages[0], name = sizeName(p.wMm, p.hMm), mm = document.createElement('span');
-      mm.textContent = `${fmt(p.wMm)} × ${fmt(p.hMm)} mm`;
+      const mmText = `${fmt(p.wMm)} × ${fmt(p.hMm)} mm`;
+      sizeText = name ? `${name} (${mmText})` : mmText;
+      mm.textContent = mmText;
       if (!name) mm.style.cssText = 'margin:0;font-weight:700;color:inherit';
       $('sizeInfo').append(name || '', mm);
+      copyBtn.hidden = false;
+      copyBtn.onclick = async () => {
+        const text = QuickPreflight.buildSummary(e.file.name, v.text, sizeText, checks);
+        try {
+          await navigator.clipboard.writeText(text);
+          copyBtn.textContent = 'Copied ✓';
+          setTimeout(() => { copyBtn.textContent = 'Copy summary'; }, 1600);
+        } catch (err) {
+          prompt('Copy summary:', text);
+        }
+      };
     }
     banner.className = v.level;
     banner.textContent = ({ ok: '✓ ', warn: '⚠ ', bad: '✕ ' }[v.level] || '') + v.text;
     for (const c of checks) {
       const li = document.createElement('li');
-      li.className = c.level;
+      const hasLoc = !!(c.locs && c.locs.length);
+      const isPicked = !!(picked && c.id && picked.checkId === c.id);
+      li.className = c.level + (hasLoc ? ' has-loc' : '') + (isPicked ? ' picked' : '');
       li.innerHTML = '<span class="dot"></span><div><span class="label"></span><b></b><span class="t"></span></div>';
       li.querySelector('.dot').textContent = { ok: '✓', warn: '!', bad: '✕', info: '?' }[c.level];
       li.querySelector('.label').textContent = c.label;
       li.querySelector('b').textContent = c.title;
       li.querySelector('.t').textContent = c.text;
       li.querySelector('.t').classList.toggle('saved', !!c.saved);
-      const b = document.createElement('button');
-      if (c.change) {
+      if (c.spots && c.spots.length) {
+        const box = document.createElement('div');
+        box.className = 'spots';
+        for (const sp of c.spots) {
+          const chip = document.createElement('span');
+          chip.className = 'chip';
+          chip.title = `${sp.name} (${QuickPreflight.formatPages(sp.pages)})`;
+          const sw = document.createElement('span');
+          sw.className = 'sw'; sw.style.background = sp.swatch;
+          const nm = document.createElement('span');
+          nm.className = 'nm'; nm.textContent = sp.name;
+          chip.append(sw, nm);
+          if (sp.kind === 'tech') {
+            const tag = document.createElement('span');
+            tag.className = 'tag'; tag.textContent = 'cut/finish';
+            chip.append(tag);
+          }
+          box.append(chip);
+        }
+        li.querySelector('div').append(box);
+      }
+      if (hasLoc) {
+        li.onclick = () => pickCheck(c);
+        const b = document.createElement('button');
+        b.className = 'link';
+        b.textContent = isPicked ? `${picked.index + 1}/${c.locs.length} ›` : 'Show';
+        b.title = 'Highlight on preview (click again for next)';
+        b.onclick = (ev) => { ev.stopPropagation(); pickCheck(c); };
+        li.appendChild(b);
+      } else if (c.change) {
+        const b = document.createElement('button');
         b.className = 'link'; b.textContent = 'Change';
         b.onclick = () => { $('trimPanel').hidden = !$('trimPanel').hidden; };
         li.appendChild(b);
       } else if (c.fix) {
+        const b = document.createElement('button');
         b.className = c.fix === 'Fix' ? 'primary fix' : c.fix === 'Undo' ? 'fix' : 'link';
         b.textContent = c.fix;
         b.title = c.fix === 'Undo' ? 'Save this file as it was sent' : 'Adds bleed and trim marks when the job is saved';
@@ -795,7 +1065,7 @@
         const [a, b] = vp.convertToViewportPoint(t[0], t[1]), [c, d] = vp.convertToViewportPoint(t[2], t[3]);
         trim = { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) };
       }
-      return { w: vp.width, h: vp.height, trim, paint: pdfPaint(page) };
+      return { w: vp.width, h: vp.height, trim, vp, paint: pdfPaint(page) };
     }
     const bmp = e.bitmap;
     const [w, h] = info && info.srcSizeMm ? info.srcSizeMm.map((v) => v * MM) : [bmp.width * 72 / 300, bmp.height * 72 / 300];
@@ -898,6 +1168,21 @@
             if (bl > 0) sheet.appendChild(guide('bleed', t.x - bl, t.y - bl, t.w + 2 * bl, t.h + 2 * bl, s));
             sheet.appendChild(guide('trim', t.x, t.y, t.w, t.h, s));
           }
+          // Draw active issue highlight box on the matching page (Original view, unfixed)
+          if (whole && !fixedView && picked && g.vp && slots[k] != null) {
+            const loc = picked.locs[picked.index];
+            if (loc && loc.page === slots[k] && loc.rect) {
+              const r = loc.rect;
+              const [a, b0] = g.vp.convertToViewportPoint(r[0], r[1]);
+              const [c0, d0] = g.vp.convertToViewportPoint(r[2], r[3]);
+              const mx = Math.min(a, c0), my = Math.min(b0, d0);
+              const mw = Math.max(4, Math.abs(c0 - a)), mh = Math.max(4, Math.abs(d0 - b0));
+              const m = document.createElement('div');
+              m.className = 'mark ' + (loc.level || '');
+              m.style.cssText = `left:${mx * s}px;top:${my * s}px;width:${mw * s}px;height:${mh * s}px`;
+              sheet.appendChild(m);
+            }
+          }
         }
         spread.appendChild(sheet);
       }
@@ -974,6 +1259,7 @@
   function fix() {
     selected.fixed = !selected.fixed;
     selected.savedTo = null;
+    picked = null;
     refresh();
     loadFixed(selected);
   }
@@ -1022,7 +1308,7 @@
     $('trimW').dispatchEvent(new Event('input', { bubbles: true }));
   };
 
-  $('views').addEventListener('change', (e) => { setView(e.target.value); zoom = null; draw(); });
+  $('views').addEventListener('change', (e) => { picked = null; setView(e.target.value); zoom = null; showChecks(); draw(); });
   $('coverSpread').onchange = () => { frame = 0; zoom = null; draw(); };
   $('guides').onchange = () => stage.classList.toggle('noguides', !$('guides').checked);
   const turn = (d) => { frame += d; draw(); };

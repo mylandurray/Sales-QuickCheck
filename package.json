@@ -1,7 +1,7 @@
 {
-  "name": "quick-check",
+  "name": "sales-quickcheck",
   "version": "1.0.0",
-  "description": "Quick artwork check for sales: preview, trimmed and booklet views, page count check, add bleed and trim marks",
+  "description": "Sales artwork preflight & bleed check: finish size, resolution, RGB/CMYK, spot colours, fonts, safe zone, preview and add bleed",
   "scripts": {
     "build": "node build.mjs",
     "serve": "node server.mjs",
